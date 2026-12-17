@@ -1,0 +1,201 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDocFromServer,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+
+// Secondary Firebase app instance used by Admin when provisioning staff Email/Password credentials
+// without signing out the active Admin session.
+const provisionerAppName = 'bfd-staff-provisioner';
+const provisionerApp =
+  getApps().find((a) => a.name === provisionerAppName) ??
+  initializeApp(firebaseConfig, provisionerAppName);
+export const provisionerAuth = getAuth(provisionerApp);
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+export async function sha256Hex(input: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(input);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function vendorSyntheticEmail(username: string): string {
+  return `${username.trim().toLowerCase()}@vendor.bfd.app`;
+}
+
+export function riderSyntheticEmail(username: string): string {
+  return `${username.trim().toLowerCase()}@rider.bfd.app`;
+}
+
+export function customerSyntheticEmail(phone: string): string {
+  const digits = phone.replace(/\D/g, '').slice(-10);
+  return `${digits}@customer.bfd.app`;
+}
+
+export async function signInWithGooglePopup() {
+  return signInWithPopup(auth, googleProvider);
+}
+
+export async function signInOrCreateCustomerAuth(phone10: string) {
+  const clean = phone10.replace(/\D/g, '').slice(-10);
+  const email = customerSyntheticEmail(clean);
+  if (auth.currentUser && auth.currentUser.email === email) {
+    return auth.currentUser;
+  }
+  const secret = await sha256Hex(`bfd_customer_v1_${clean}`);
+  try {
+    const res = await signInWithEmailAndPassword(auth, email, secret);
+    return res.user;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password'
+    ) {
+      const created = await createUserWithEmailAndPassword(auth, email, secret);
+      return created.user;
+    }
+    throw err;
+  }
+}
+
+export async function tryProvisionStaffAuth(
+  email: string,
+  password: string
+): Promise<{ uid: string | null; providerDisabled: boolean; errorMessage?: string }> {
+  try {
+    const cred = await createUserWithEmailAndPassword(provisionerAuth, email, password);
+    const uid = cred.user.uid;
+    await signOut(provisionerAuth);
+    return { uid, providerDisabled: false };
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code ?? '';
+    if (code === 'auth/email-already-in-use') {
+      try {
+        const signed = await signInWithEmailAndPassword(provisionerAuth, email, password);
+        const uid = signed.user.uid;
+        await signOut(provisionerAuth);
+        return { uid, providerDisabled: false };
+      } catch {
+        return { uid: null, providerDisabled: false, errorMessage: 'Username already exists in Auth.' };
+      }
+    }
+    if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
+      return { uid: null, providerDisabled: true };
+    }
+    return {
+      uid: null,
+      providerDisabled: false,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export function formatInr(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+export function sanitizeId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64) || `bfd_${Date.now()}`;
+}
+
+export function sortByCreatedDesc<T extends { createdAt?: unknown }>(items: T[]): T[] {
+  const getMs = (ts: unknown): number => {
+    if (!ts) return 0;
+    if (typeof ts === 'object' && ts !== null && 'toMillis' in ts) {
+      return (ts as { toMillis: () => number }).toMillis();
+    }
+    if (typeof ts === 'string' || typeof ts === 'number') {
+      const parsed = new Date(ts).getTime();
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+    return 0;
+  };
+  return [...items].sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
+}
+
