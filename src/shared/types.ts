@@ -4,6 +4,80 @@ export const ADMIN_EMAIL = 'ganeshbhardwaj198@gmail.com';
 export const ADMIN_UPI_ID = '7340292864@ybl';
 export const DEFAULT_DELIVERY_FEE = 25;
 
+// Strict Bhinmal, Rajasthan geofence (12 km radius from city center)
+export const BHINMAL_CENTER_LAT = 25.004;
+export const BHINMAL_CENTER_LNG = 72.264;
+export const BHINMAL_MAX_RADIUS_KM = 12;
+
+export function isValidCoord(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+export function buildGoogleMapsDirUrl(
+  destLat: number,
+  destLng: number,
+  originLat?: number,
+  originLng?: number
+): string {
+  const dest = `${destLat.toFixed(6)},${destLng.toFixed(6)}`;
+  const originPart =
+    isValidCoord(originLat, originLng)
+      ? `&origin=${originLat!.toFixed(6)},${originLng!.toFixed(6)}`
+      : '';
+  return `https://www.google.com/maps/dir/?api=1${originPart}&destination=${dest}&travelmode=driving`;
+}
+
+export function calculateDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function isSafeBannerUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/src/assets/images/') || trimmed.startsWith('/assets/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function addMonthsToIsoDate(startIso: string, months: number): string {
+  const d = new Date(`${startIso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return todayIsoDate();
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+
 export const BHINMAL_AREAS = [
   'Mahaveer Chowk',
   'Station Road',
@@ -48,6 +122,8 @@ export interface VendorStore {
   prepTimeMins: number;
   rating: number;
   imageUrl?: string;
+  lat?: number;
+  lng?: number;
   isActive: boolean;
   isOpen: boolean;
   ownerUid?: string;
@@ -148,13 +224,20 @@ export interface Order {
   customerPhone: string;
   deliveryAddress: string;
   deliveryArea: string;
+  customerLat?: number;
+  customerLng?: number;
   vendorId: string;
   vendorName: string;
   riderId: string;
   riderName: string;
+  riderLat?: number;
+  riderLng?: number;
+  riderLocationUpdatedAt?: number;
   items: OrderItem[];
   itemsSubtotal: number;
   deliveryFee: number;
+  discountAmount?: number;
+  promoCode?: string;
   commissionAmount: number;
   totalAmount: number;
   paymentMethod: PaymentMethod;
@@ -195,3 +278,55 @@ export interface SubscriptionInvoice {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export interface VendorPromotion {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  bannerUrl: string;
+  tagline?: string;
+  monthlyFee: number;
+  durationMonths: number;
+  totalFee: number;
+  startDate: string;
+  endDate: string;
+  priority: number;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type DiscountType = 'flat' | 'percent';
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  vendorId: string;
+  vendorName: string;
+  discountType: DiscountType;
+  discountValue: number;
+  maxDiscount?: number;
+  minOrderAmount: number;
+  description?: string;
+  expiryDate?: string;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export function computePromoDiscount(promo: PromoCode, subtotal: number): number {
+  if (!promo.isActive) return 0;
+  if (promo.expiryDate && promo.expiryDate < todayIsoDate()) return 0;
+  if (subtotal <= 0 || subtotal < (promo.minOrderAmount || 0)) return 0;
+  let raw = 0;
+  if (promo.discountType === 'flat') {
+    raw = promo.discountValue;
+  } else {
+    raw = Math.floor((subtotal * promo.discountValue) / 100);
+    if (promo.maxDiscount && promo.maxDiscount > 0) {
+      raw = Math.min(raw, promo.maxDiscount);
+    }
+  }
+  return Math.max(0, Math.min(Math.round(raw), subtotal));
+}
+
