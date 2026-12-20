@@ -115,25 +115,41 @@ export async function signInWithGooglePopup() {
   return signInWithPopup(auth, googleProvider);
 }
 
-export async function signInOrCreateCustomerAuth(phone10: string) {
+export async function signInOrCreateCustomerAuth(phone10: string, serverAuthSecret: string) {
   const clean = phone10.replace(/\D/g, '').slice(-10);
+  if (!/^[6-9]\d{9}$/.test(clean)) {
+    throw new Error('Invalid Indian mobile number.');
+  }
+  const secret = (serverAuthSecret || '').trim();
+  if (secret.length < 24) {
+    throw new Error('OTP verification required before signing in.');
+  }
   const email = customerSyntheticEmail(clean);
   if (auth.currentUser && auth.currentUser.email === email) {
     return auth.currentUser;
   }
-  const secret = await sha256Hex(`bfd_customer_v1_${clean}`);
   try {
     const res = await signInWithEmailAndPassword(auth, email, secret);
     return res.user;
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code ?? '';
-    if (
-      code === 'auth/user-not-found' ||
-      code === 'auth/invalid-credential' ||
-      code === 'auth/wrong-password'
-    ) {
+    if (code === 'auth/user-not-found') {
       const created = await createUserWithEmailAndPassword(auth, email, secret);
       return created.user;
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+      try {
+        const created = await createUserWithEmailAndPassword(auth, email, secret);
+        return created.user;
+      } catch (createErr: unknown) {
+        const createCode = (createErr as { code?: string })?.code ?? '';
+        if (createCode === 'auth/email-already-in-use') {
+          throw new Error(
+            'Account login secret mismatch. Kripya OTP_SECRET environment variable set rakhein ya naya number try karein.'
+          );
+        }
+        throw createErr;
+      }
     }
     throw err;
   }

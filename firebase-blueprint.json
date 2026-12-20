@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Authenticated Bhinmal customer profile with verified location, phone, and name.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "locationArea": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "addressLine": { "type": "string", "maxLength": 220 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "locationEnabled": { "type": "boolean" },
+        "otpVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "phone", "locationArea", "locationEnabled", "otpVerified", "createdAt", "updatedAt"]
+    },
+    "VendorStore": {
+      "title": "VendorStore",
+      "description": "Public restaurant, hotel, or cafe storefront in Bhinmal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "cuisine": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "prepTimeMins": { "type": "number" },
+        "rating": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "isOpen": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "monthlyFee": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "area", "cuisine", "prepTimeMins", "rating", "isActive", "isOpen", "monthlyFee", "createdAt", "updatedAt"]
+    },
+    "VendorAccount": {
+      "title": "VendorAccount",
+      "description": "Private vendor login credentials, phone, and monthly subscription billing status.",
+      "type": "object",
+      "properties": {
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passwordHash": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "monthlyFee": { "type": "number" },
+        "subscriptionStatus": { "type": "string", "enum": ["paid", "due"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "lastFeePaidAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vendorId", "name", "phone", "username", "passwordHash", "monthlyFee", "subscriptionStatus", "isActive", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Dish listed by a Bhinmal hotel or cafe with instant ON/OFF availability toggle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "price": { "type": "number" },
+        "isVeg": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vendorId", "name", "category", "price", "isVeg", "isAvailable", "createdAt", "updatedAt"]
+    },
+    "DeliveryPartner": {
+      "title": "DeliveryPartner",
+      "description": "Public delivery rider summary for order fulfillment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "vehicleType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "vehicleNumber": { "type": "string", "maxLength": 30 },
+        "perOrderFee": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "vehicleType", "perOrderFee", "isActive", "isOnline", "createdAt", "updatedAt"]
+    },
+    "DeliveryAccount": {
+      "title": "DeliveryAccount",
+      "description": "Private delivery partner phone and login credentials.",
+      "type": "object",
+      "properties": {
+        "riderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passwordHash": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "perOrderFee": { "type": "number" },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["riderId", "name", "phone", "username", "passwordHash", "perOrderFee", "isActive", "createdAt", "updatedAt"]
+    },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Maps authenticated Firebase UID to vendor or delivery partner role and entity ID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["vendor", "delivery"] },
+        "refId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "refId", "username", "isActive", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Live connected food order connecting Customer, Vendor, Delivery Partner, and Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "customerPhone": { "type": "string", "minLength": 10, "maxLength": 16 },
+        "deliveryAddress": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "deliveryArea": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerLat": { "type": "number" },
+        "customerLng": { "type": "number" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "riderId": { "type": "string", "maxLength": 128 },
+        "riderName": { "type": "string", "maxLength": 80 },
+        "riderLat": { "type": "number" },
+        "riderLng": { "type": "number" },
+        "riderLocationUpdatedAt": { "type": "number" },
+        "items": { "type": "array" },
+        "itemsSubtotal": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "promoCode": { "type": "string", "maxLength": 32 },
+        "commissionAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["upi_qr", "cod"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "upi_submitted", "verified", "cod_pending", "cod_collected"] },
+        "upiRef": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["placed", "accepted", "preparing", "ready_for_pickup", "picked_up", "delivered", "cancelled"] },
+        "vendorSettled": { "type": "boolean" },
+        "riderSettled": { "type": "boolean" },
+        "vendorPayoutId": { "type": "string", "maxLength": 128 },
+        "riderPayoutId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "customerId", "customerName", "customerPhone", "deliveryAddress", "deliveryArea",
+        "vendorId", "vendorName", "riderId", "riderName", "items", "itemsSubtotal",
+        "deliveryFee", "commissionAmount", "totalAmount", "paymentMethod", "paymentStatus",
+        "status", "vendorSettled", "riderSettled", "createdAt", "updatedAt"
+      ]
+    },
+    "PayoutRecord": {
+      "title": "PayoutRecord",
+      "description": "7-day settlement payout record from Admin to Vendor or Delivery Partner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientType": { "type": "string", "enum": ["vendor", "delivery"] },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "periodLabel": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "orderCount": { "type": "number" },
+        "grossAmount": { "type": "number" },
+        "codCashDeducted": { "type": "number" },
+        "netPayoutAmount": { "type": "number" },
+        "upiOrNote": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["paid"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientType", "recipientId", "recipientName", "periodLabel", "orderCount", "grossAmount", "codCashDeducted", "netPayoutAmount", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionInvoice": {
+      "title": "SubscriptionInvoice",
+      "description": "Monthly platform subscription fee payment record for a Bhinmal hotel or cafe.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "monthLabel": { "type": "string", "minLength": 3, "maxLength": 50 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "due"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vendorId", "vendorName", "monthLabel", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "VendorPromotion": {
+      "title": "VendorPromotion",
+      "description": "Paid featured hotel banner displayed at the top of the Customer App for a configured duration in months.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "bannerUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "monthlyFee": { "type": "number" },
+        "durationMonths": { "type": "number" },
+        "totalFee": { "type": "number" },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "priority": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vendorId", "vendorName", "bannerUrl", "monthlyFee", "durationMonths", "totalFee", "startDate", "endDate", "priority", "isActive", "createdAt", "updatedAt"]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Hotel-specific discount coupon code created and managed by Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "discountType": { "type": "string", "enum": ["flat", "percent"] },
+        "discountValue": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 140 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "vendorId", "vendorName", "discountType", "discountValue", "minOrderAmount", "isActive", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/customers/{uid}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Customer profiles isolated per UID."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorStore" },
+      "description": "Public restaurant and cafe storefronts in Bhinmal."
+    },
+    "/vendors/{vendorId}/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Menu items belonging to each hotel or cafe."
+    },
+    "/vendorAccounts/{vendorId}": {
+      "schema": { "$ref": "#/entities/VendorAccount" },
+      "description": "Private vendor credentials and monthly subscription billing details."
+    },
+    "/deliveryPartners/{riderId}": {
+      "schema": { "$ref": "#/entities/DeliveryPartner" },
+      "description": "Delivery partner profiles and online status."
+    },
+    "/deliveryAccounts/{riderId}": {
+      "schema": { "$ref": "#/entities/DeliveryAccount" },
+      "description": "Private delivery partner credentials and phone numbers."
+    },
+    "/staffProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "UID to role/entity mapping for vendors and delivery partners."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Real-time food delivery orders connecting Customer, Vendor, Rider, and Admin."
+    },
+    "/payouts/{payoutId}": {
+      "schema": { "$ref": "#/entities/PayoutRecord" },
+      "description": "7-day settlement payout records for vendors and delivery partners."
+    },
+    "/subscriptionInvoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/SubscriptionInvoice" },
+      "description": "Monthly subscription fee records for hotels and cafes."
+    },
+    "/promotions/{promoId}": {
+      "schema": { "$ref": "#/entities/VendorPromotion" },
+      "description": "Paid featured hotel banner promotions shown at the top of the Customer App."
+    },
+    "/promoCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Hotel-specific discount promo codes managed by Admin."
+    }
+  }
+}
