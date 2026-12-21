@@ -72,6 +72,12 @@ service cloud.firestore {
       );
     }
 
+    function isAssignedDeliveryRider(existingData) {
+      return hasStaffRole('delivery') &&
+        existingData.get('riderId', '') != '' &&
+        existingData.get('riderId', '') == staffRefId();
+    }
+
     function isSafeOptionalImageUrl(url) {
       return url is string && url.size() <= 300 && (
         url == '' ||
@@ -424,7 +430,8 @@ service cloud.firestore {
 
       match /menuItems/{itemId} {
         allow get, list: if isVerifiedUser() && isValidId(vendorId) && (
-          get(/databases/$(database)/documents/vendors/$(vendorId)).data.isActive == true ||
+          (exists(/databases/$(database)/documents/vendors/$(vendorId)) &&
+            get(/databases/$(database)/documents/vendors/$(vendorId)).data.isActive == true) ||
           isAdmin() ||
           isVendorOwner(vendorId)
         );
@@ -567,26 +574,20 @@ service cloud.firestore {
             (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
               incoming().status in ['accepted', 'preparing', 'ready_for_pickup', 'cancelled'] &&
               isVendorOwner(existing().vendorId)) ||
-            // Tier 2B: Delivery partner claims unassigned kitchen-accepted order (and can share initial GPS immediately)
+            // Tier 2B: Delivery partner claims unassigned kitchen-accepted order
             (hasStaffRole('delivery') &&
-              existing().riderId == '' &&
+              existing().get('riderId', '') == '' &&
               existing().status in ['accepted', 'preparing', 'ready_for_pickup'] &&
               incoming().riderId == staffRefId() &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
-            // Tier 2C-1: Assigned Delivery partner updates live GPS coordinates
-            (hasStaffRole('delivery') &&
-              existing().riderId == staffRefId() &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
-            // Tier 2C-2: Assigned Delivery partner marks order picked up (with optional GPS)
-            (hasStaffRole('delivery') &&
-              existing().riderId == staffRefId() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'updatedAt'])) ||
+            // Tier 2C-1: Assigned Delivery partner marks order picked up
+            (isAssignedDeliveryRider(existing()) &&
               incoming().status == 'picked_up' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
-            // Tier 2C-3: Assigned Delivery partner marks order delivered (recording Cash vs Doorstep Online/UPI)
-            (hasStaffRole('delivery') &&
-              existing().riderId == staffRefId() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Tier 2C-2: Assigned Delivery partner marks order delivered (recording Cash vs Doorstep Online/UPI)
+            (isAssignedDeliveryRider(existing()) &&
               incoming().status == 'delivered' &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'collectedAt', 'upiRef', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt']) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'collectedAt', 'upiRef', 'updatedAt']) &&
               (
                 (incoming().paymentStatus == existing().paymentStatus &&
                   !incoming().diff(existing()).affectedKeys().hasAny(['collectedMode', 'collectedAt', 'upiRef'])) ||
