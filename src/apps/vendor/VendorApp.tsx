@@ -32,7 +32,6 @@ import {
   auth,
   db,
   formatInr,
-  handleFirestoreError,
   OperationType,
   sanitizeId,
   sha256Hex,
@@ -42,6 +41,7 @@ import {
 } from '../../shared/firebase';
 import {
   ADMIN_EMAIL,
+  formatOrderPaymentLabel,
   GENERATED_IMAGES,
   MenuItem,
   Order,
@@ -51,6 +51,7 @@ import {
   VendorAccount,
   VendorStore,
 } from '../../shared/types';
+import { LegalFooter } from '../../shared/components/LegalModal';
 
 interface VendorAppProps {
   firebaseUser: FirebaseUser | null;
@@ -84,6 +85,17 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   const [dishDesc, setDishDesc] = useState('');
   const [dishVeg, setDishVeg] = useState(true);
   const [savingDish, setSavingDish] = useState(false);
+  const [vendorError, setVendorError] = useState('');
+
+  const safeVendorErr = (err: unknown, op: OperationType, path: string, label: string) => {
+    console.error(`Vendor Firestore ${op} error on ${path}:`, err);
+    const code = (err as { code?: string })?.code ?? '';
+    setVendorError(
+      code === 'permission-denied'
+        ? `${label} ki permission reject hui (permission-denied). Logout karke dubara login karein ya Admin Panel -> Hotels me "Sync Login" aur Active status check karwayein.`
+        : `${label} error (${code || 'network issue'}). Dobara try karein.`
+    );
+  };
 
   // Auto-resolve vendor session if logged in as a vendor staff account
   useEffect(() => {
@@ -119,7 +131,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       (snap) => {
         if (snap.exists()) setVendor(snap.data() as VendorStore);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `vendors/${vendorId}`)
+      (err) => safeVendorErr(err, OperationType.GET, `vendors/${vendorId}`, 'Hotel profile')
     );
 
     const unsubAcc = onSnapshot(
@@ -127,15 +139,15 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       (snap) => {
         if (snap.exists()) setVendorAccount(snap.data() as VendorAccount);
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `vendorAccounts/${vendorId}`)
+      (err) => safeVendorErr(err, OperationType.GET, `vendorAccounts/${vendorId}`, 'Hotel account')
     );
 
     const unsubMenu = onSnapshot(
-      query(collection(db, 'vendors', vendorId, 'menuItems'), limit(120)),
+      query(collection(db, 'vendors', vendorId, 'menuItems'), limit(100)),
       (snap) => {
         setMenuItems(snap.docs.map((d) => d.data() as MenuItem));
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, `vendors/${vendorId}/menuItems`)
+      (err) => safeVendorErr(err, OperationType.LIST, `vendors/${vendorId}/menuItems`, 'Menu items')
     );
 
     const unsubOrders = onSnapshot(
@@ -147,7 +159,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       (snap) => {
         setOrders(sortByCreatedDesc(snap.docs.map((d) => d.data() as Order)));
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'orders')
+      (err) => safeVendorErr(err, OperationType.LIST, 'orders', 'Live orders')
     );
 
     const unsubPayouts = onSnapshot(
@@ -160,7 +172,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       (snap) => {
         setPayouts(sortByCreatedDesc(snap.docs.map((d) => d.data() as PayoutRecord)));
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'payouts')
+      (err) => safeVendorErr(err, OperationType.LIST, 'payouts', 'Payout history')
     );
 
     return () => {
@@ -231,6 +243,13 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
         setLoginBusy(false);
         return;
       }
+      if (!sp.isActive) {
+        setLoginError('Aapka hotel account Admin ne deactivate kiya hua hai. Admin se sampark karein.');
+        await signOut(auth);
+        setLoginBusy(false);
+        return;
+      }
+      setVendorError('');
       setVendorId(sp.refId);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
@@ -257,33 +276,36 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `vendors/${vendor.id}`);
+      safeVendorErr(err, OperationType.UPDATE, `vendors/${vendor.id}`, 'Kitchen ON/OFF');
     }
   };
 
   const handleUpdateOrderStatus = async (orderId: string, nextStatus: OrderStatus) => {
+    setVendorError('');
     try {
       await updateDoc(doc(db, 'orders', orderId), {
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+      safeVendorErr(err, OperationType.UPDATE, `orders/${orderId}`, 'Order status update');
     }
   };
 
   const handleToggleItemAvailability = async (item: MenuItem) => {
     if (!vendor) return;
+    setVendorError('');
     try {
       await updateDoc(doc(db, 'vendors', vendor.id, 'menuItems', item.id), {
         isAvailable: !item.isAvailable,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
-      handleFirestoreError(
+      safeVendorErr(
         err,
         OperationType.UPDATE,
-        `vendors/${vendor.id}/menuItems/${item.id}`
+        `vendors/${vendor.id}/menuItems/${item.id}`,
+        'Dish availability update'
       );
     }
   };
@@ -295,6 +317,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     if (dishName.trim().length < 2 || Number.isNaN(priceNum) || priceNum <= 0) return;
 
     setSavingDish(true);
+    setVendorError('');
     const itemId = `${sanitizeId(dishName)}_${Date.now().toString(36)}`;
     try {
       await setDoc(doc(db, 'vendors', vendor.id, 'menuItems', itemId), {
@@ -315,7 +338,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       setDishDesc('');
       setShowAddDish(false);
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `vendors/${vendor.id}/menuItems/${itemId}`);
+      safeVendorErr(err, OperationType.CREATE, `vendors/${vendor.id}/menuItems/${itemId}`, 'Add dish');
     } finally {
       setSavingDish(false);
     }
@@ -323,13 +346,15 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
 
   const handleDeleteDish = async (itemId: string) => {
     if (!vendor) return;
+    setVendorError('');
     try {
       await deleteDoc(doc(db, 'vendors', vendor.id, 'menuItems', itemId));
     } catch (err) {
-      handleFirestoreError(
+      safeVendorErr(
         err,
         OperationType.DELETE,
-        `vendors/${vendor.id}/menuItems/${itemId}`
+        `vendors/${vendor.id}/menuItems/${itemId}`,
+        'Delete dish'
       );
     }
   };
@@ -445,6 +470,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             </button>
           </form>
         </main>
+        <footer className="py-4 px-4 bg-white border-t border-stone-200">
+          <LegalFooter />
+        </footer>
       </div>
     );
   }
@@ -541,6 +569,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             type="button"
             onClick={() => {
               setVendorId(null);
+              setVendorError('');
               if (auth.currentUser?.email !== ADMIN_EMAIL) void signOut(auth);
             }}
             className="min-h-[38px] min-w-[38px] rounded-xl border border-stone-200 flex items-center justify-center text-stone-600 hover:bg-stone-50"
@@ -552,6 +581,18 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       </header>
 
       <main className="max-w-5xl mx-auto px-4 lg:px-8 pt-6 space-y-6">
+        {vendorError && (
+          <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-start justify-between gap-3">
+            <span className="font-medium break-words">{vendorError}</span>
+            <button
+              type="button"
+              onClick={() => setVendorError('')}
+              className="font-bold text-red-700 shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {/* LIVE ORDERS TAB */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
@@ -604,9 +645,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                       <span>
                         Status: <strong className="text-stone-900">{ord.status.replace(/_/g, ' ')}</strong>
                       </span>
-                      <span>
-                        {ord.paymentMethod === 'upi_qr' ? 'Paid via UPI QR' : 'COD'}
-                      </span>
+                      <span>{formatOrderPaymentLabel(ord)}</span>
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -887,6 +926,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                   ))}
                 </div>
               )}
+            </div>
+            <div className="pt-2">
+              <LegalFooter className="justify-start" />
             </div>
           </div>
         )}

@@ -25,15 +25,16 @@ service cloud.firestore {
 
     function isVerifiedUser() {
       return isSignedIn() && (
-        request.auth.token.email_verified == true ||
-        request.auth.token.phone_number != null ||
-        request.auth.token.firebase.sign_in_provider == 'password'
+        request.auth.token.get('email_verified', false) == true ||
+        request.auth.token.get('phone_number', null) != null ||
+        request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'password'
       );
     }
 
     function isAdmin() {
       return isSignedIn() && (
-        (request.auth.token.email == 'ganeshbhardwaj198@gmail.com' && request.auth.token.email_verified == true) ||
+        (request.auth.token.get('email', '') == 'ganeshbhardwaj198@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -45,18 +46,19 @@ service cloud.firestore {
     function hasStaffRole(roleName) {
       return isVerifiedUser() &&
         exists(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.role == roleName &&
-        get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.isActive == true;
+        get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.get('role', '') == roleName &&
+        get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.get('isActive', false) == true;
     }
 
     function staffRefId() {
-      return get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.refId;
+      return get(/databases/$(database)/documents/staffProfiles/$(request.auth.uid)).data.get('refId', '');
     }
 
     function isVendorOwner(vendorId) {
       return isVerifiedUser() && (
         (exists(/databases/$(database)/documents/vendors/$(vendorId)) &&
-          get(/databases/$(database)/documents/vendors/$(vendorId)).data.ownerUid == request.auth.uid) ||
+          get(/databases/$(database)/documents/vendors/$(vendorId)).data.get('ownerUid', '') == request.auth.uid &&
+          request.auth.uid != '') ||
         (hasStaffRole('vendor') && staffRefId() == vendorId)
       );
     }
@@ -64,7 +66,8 @@ service cloud.firestore {
     function isRiderOwner(riderId) {
       return isVerifiedUser() && (
         (exists(/databases/$(database)/documents/deliveryPartners/$(riderId)) &&
-          get(/databases/$(database)/documents/deliveryPartners/$(riderId)).data.ownerUid == request.auth.uid) ||
+          get(/databases/$(database)/documents/deliveryPartners/$(riderId)).data.get('ownerUid', '') == request.auth.uid &&
+          request.auth.uid != '') ||
         (hasStaffRole('delivery') && staffRefId() == riderId)
       );
     }
@@ -240,6 +243,7 @@ service cloud.firestore {
           'riderLat', 'riderLng', 'riderLocationUpdatedAt',
           'items', 'itemsSubtotal',
           'deliveryFee', 'discountAmount', 'promoCode', 'commissionAmount', 'totalAmount', 'paymentMethod', 'paymentStatus',
+          'collectedMode', 'collectedAt',
           'upiRef', 'status', 'vendorSettled', 'riderSettled', 'vendorPayoutId', 'riderPayoutId',
           'createdAt', 'updatedAt'
         ]) &&
@@ -267,7 +271,9 @@ service cloud.firestore {
         isValidOrderDiscount(data) &&
         (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 32)) &&
         data.paymentMethod in ['upi_qr', 'cod'] &&
-        data.paymentStatus in ['pending', 'upi_submitted', 'verified', 'cod_pending', 'cod_collected'] &&
+        data.paymentStatus in ['pending', 'upi_submitted', 'verified', 'cod_pending', 'cod_collected', 'cod_online_collected'] &&
+        (!('collectedMode' in data) || data.collectedMode in ['cash', 'online_admin', 'online_rider']) &&
+        (!('collectedAt' in data) || (data.collectedAt is number && data.collectedAt > 0)) &&
         (!('upiRef' in data) || (data.upiRef is string && data.upiRef.size() <= 64)) &&
         data.status in ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'delivered', 'cancelled'] &&
         data.vendorSettled is bool &&
@@ -365,7 +371,10 @@ service cloud.firestore {
             (get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.discountType == 'flat' &&
               data.discountAmount <= get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.discountValue) ||
             (get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.discountType == 'percent' &&
-              data.discountAmount <= (data.itemsSubtotal * get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.discountValue) / 100 + 1)
+              data.discountAmount <= (data.itemsSubtotal * get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.discountValue) / 100 + 1 &&
+              (!('maxDiscount' in get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data) ||
+                get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.maxDiscount == 0 ||
+                data.discountAmount <= get(/databases/$(database)/documents/promoCodes/$(data.promoCode)).data.maxDiscount))
           )
         );
     }
@@ -396,8 +405,8 @@ service cloud.firestore {
     }
 
     match /vendors/{vendorId} {
-      allow get: if isVerifiedUser() && isValidId(vendorId) && (existing().isActive == true || isAdmin() || existing().ownerUid == request.auth.uid);
-      allow list: if isVerifiedUser() && (existing().isActive == true || isAdmin() || existing().ownerUid == request.auth.uid);
+      allow get: if isVerifiedUser() && isValidId(vendorId) && (existing().isActive == true || isAdmin() || existing().get('ownerUid', '') == request.auth.uid);
+      allow list: if isVerifiedUser() && (existing().isActive == true || isAdmin() || existing().get('ownerUid', '') == request.auth.uid);
       allow create: if isAdmin() &&
         isValidId(vendorId) &&
         isValidVendor(incoming(), vendorId) &&
@@ -459,7 +468,7 @@ service cloud.firestore {
 
     match /deliveryPartners/{riderId} {
       allow get: if isValidId(riderId) && (isAdmin() || isRiderOwner(riderId) || (isVerifiedUser() && existing().isActive == true));
-      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && existing().get('ownerUid', '') == request.auth.uid);
       allow create: if isAdmin() &&
         isValidId(riderId) &&
         isValidDeliveryPartner(incoming(), riderId) &&
@@ -531,9 +540,12 @@ service cloud.firestore {
         incoming().riderName == '' &&
         incoming().vendorSettled == false &&
         incoming().riderSettled == false &&
+        incoming().deliveryFee >= 25 &&
         !('riderLat' in incoming()) &&
         !('riderLng' in incoming()) &&
         !('riderLocationUpdatedAt' in incoming()) &&
+        !('collectedMode' in incoming()) &&
+        !('collectedAt' in incoming()) &&
         incoming().paymentStatus in ['upi_submitted', 'cod_pending'] &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -551,29 +563,50 @@ service cloud.firestore {
           isAdmin() ||
           // Terminal State Locking for non-admins
           (!(existing().status in ['delivered', 'cancelled']) && (
-            // Tier 2A: Vendor updates kitchen status
-            (isVendorOwner(existing().vendorId) &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-              incoming().status in ['accepted', 'preparing', 'ready_for_pickup', 'cancelled']) ||
+            // Tier 2A: Vendor updates kitchen status (short-circuit on affectedKeys before vendor doc lookup)
+            (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+              incoming().status in ['accepted', 'preparing', 'ready_for_pickup', 'cancelled'] &&
+              isVendorOwner(existing().vendorId)) ||
             // Tier 2B: Delivery partner claims unassigned kitchen-accepted order (and can share initial GPS immediately)
             (hasStaffRole('delivery') &&
               existing().riderId == '' &&
               existing().status in ['accepted', 'preparing', 'ready_for_pickup'] &&
               incoming().riderId == staffRefId() &&
               incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
-            // Tier 2C: Assigned Delivery partner updates live GPS, picks up, or delivers order
+            // Tier 2C-1: Assigned Delivery partner updates live GPS coordinates
             (hasStaffRole('delivery') &&
-              existing().riderId == staffRefId() && (
-                (incoming().diff(existing()).affectedKeys().hasOnly(['riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
-                (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt']) &&
-                  incoming().status in ['picked_up', 'delivered'] &&
-                  (incoming().paymentStatus == existing().paymentStatus ||
-                    (existing().paymentMethod == 'cod' && incoming().status == 'delivered' && incoming().paymentStatus == 'cod_collected')))
+              existing().riderId == staffRefId() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
+            // Tier 2C-2: Assigned Delivery partner marks order picked up (with optional GPS)
+            (hasStaffRole('delivery') &&
+              existing().riderId == staffRefId() &&
+              incoming().status == 'picked_up' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt'])) ||
+            // Tier 2C-3: Assigned Delivery partner marks order delivered (recording Cash vs Doorstep Online/UPI)
+            (hasStaffRole('delivery') &&
+              existing().riderId == staffRefId() &&
+              incoming().status == 'delivered' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'collectedAt', 'upiRef', 'riderLat', 'riderLng', 'riderLocationUpdatedAt', 'updatedAt']) &&
+              (
+                (incoming().paymentStatus == existing().paymentStatus &&
+                  !incoming().diff(existing()).affectedKeys().hasAny(['collectedMode', 'collectedAt', 'upiRef'])) ||
+                (existing().paymentMethod == 'cod' && (
+                  (incoming().paymentStatus == 'cod_collected' &&
+                    incoming().collectedMode == 'cash' &&
+                    'collectedAt' in incoming() &&
+                    !incoming().diff(existing()).affectedKeys().hasAny(['upiRef'])) ||
+                  (incoming().paymentStatus == 'cod_online_collected' &&
+                    incoming().collectedMode in ['online_admin', 'online_rider'] &&
+                    'collectedAt' in incoming())
+                ))
               )) ||
-            // Tier 2D: Customer cancels newly placed order or submits UPI reference
+            // Tier 2D: Customer cancels newly placed order or submits UPI reference (only for unpaid UPI QR orders)
             (existing().customerId == request.auth.uid && (
               (existing().status == 'placed' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-              (incoming().diff(existing()).affectedKeys().hasOnly(['upiRef', 'paymentStatus', 'updatedAt']) && incoming().paymentStatus == 'upi_submitted')
+              (existing().paymentMethod == 'upi_qr' &&
+                existing().paymentStatus != 'verified' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['upiRef', 'paymentStatus', 'updatedAt']) &&
+                incoming().paymentStatus == 'upi_submitted')
             ))
           ))
         );
