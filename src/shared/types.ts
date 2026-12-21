@@ -81,6 +81,9 @@ export function addMonthsToIsoDate(startIso: string, months: number): string {
 export const BHINMAL_AREAS = [
   'Mahaveer Chowk',
   'Station Road',
+  'Khari Road',
+  'Varah Shyam Mandir',
+  'Magh Chowk',
   'Jaswantpura Road',
   'Bagoda Road',
   'Bus Stand',

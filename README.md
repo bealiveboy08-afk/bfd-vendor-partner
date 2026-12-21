@@ -1,3 +1,10 @@
-# BFD Vendor Partner App
+# bfd-vendor-app
 
-Standalone Hotel & Cafe dashboard connected to the shared BFD Firebase project (`resonant-virtue-cnm9t`).
+Standalone **BFD Vendor Partner App** (Hotels & Cafes) for Bhinmal Food Delivery, connected live to the shared BFD Firebase backend.
+
+## Run & Build
+```bash
+npm install
+npm run dev
+npm run build
+```

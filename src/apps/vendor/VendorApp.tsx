@@ -42,7 +42,6 @@ import {
 } from '../../shared/firebase';
 import {
   ADMIN_EMAIL,
-  formatOrderPaymentLabel,
   GENERATED_IMAGES,
   MenuItem,
   Order,
@@ -52,7 +51,6 @@ import {
   VendorAccount,
   VendorStore,
 } from '../../shared/types';
-import { LegalFooter } from '../../shared/components/LegalModal';
 
 interface VendorAppProps {
   firebaseUser: FirebaseUser | null;
@@ -447,9 +445,6 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             </button>
           </form>
         </main>
-        <footer className="py-4 px-4 bg-white border-t border-stone-200">
-          <LegalFooter />
-        </footer>
       </div>
     );
   }
@@ -609,7 +604,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                       <span>
                         Status: <strong className="text-stone-900">{ord.status.replace(/_/g, ' ')}</strong>
                       </span>
-                      <span>{formatOrderPaymentLabel(ord)}</span>
+                      <span>
+                        {ord.paymentMethod === 'upi_qr' ? 'Paid via UPI QR' : 'COD'}
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -890,9 +887,6 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                   ))}
                 </div>
               )}
-            </div>
-            <div className="pt-2">
-              <LegalFooter className="justify-start" />
             </div>
           </div>
         )}
