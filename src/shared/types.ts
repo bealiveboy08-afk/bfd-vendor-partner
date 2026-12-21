@@ -215,7 +215,14 @@ export type OrderStatus =
   | 'cancelled';
 
 export type PaymentMethod = 'upi_qr' | 'cod';
-export type PaymentStatus = 'pending' | 'upi_submitted' | 'verified' | 'cod_pending' | 'cod_collected';
+export type PaymentStatus =
+  | 'pending'
+  | 'upi_submitted'
+  | 'verified'
+  | 'cod_pending'
+  | 'cod_collected'
+  | 'cod_online_collected';
+export type CollectedMode = 'cash' | 'online_admin' | 'online_rider';
 
 export interface Order {
   id: string;
@@ -242,6 +249,8 @@ export interface Order {
   totalAmount: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  collectedMode?: CollectedMode;
+  collectedAt?: number;
   upiRef?: string;
   status: OrderStatus;
   vendorSettled: boolean;
@@ -250,6 +259,36 @@ export interface Order {
   riderPayoutId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export function getCodCollectionBucket(
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode'>
+): 'none' | 'pending' | 'cash' | 'online_admin' | 'online_rider' {
+  if (ord.paymentMethod !== 'cod') return 'none';
+  if (ord.collectedMode === 'online_admin') return 'online_admin';
+  if (ord.collectedMode === 'online_rider') return 'online_rider';
+  if (ord.collectedMode === 'cash' || ord.paymentStatus === 'cod_collected') return 'cash';
+  return 'pending';
+}
+
+export function isAmountHeldByRider(
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode'>
+): boolean {
+  const bucket = getCodCollectionBucket(ord);
+  return bucket === 'cash' || bucket === 'online_rider';
+}
+
+export function formatOrderPaymentLabel(
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode'>
+): string {
+  if (ord.paymentMethod === 'upi_qr') {
+    return ord.paymentStatus === 'verified' ? 'UPI QR (Verified)' : 'UPI QR (Pending Verify)';
+  }
+  const bucket = getCodCollectionBucket(ord);
+  if (bucket === 'cash') return 'COD → Cash Liya';
+  if (bucket === 'online_admin') return 'COD → Online (Admin QR)';
+  if (bucket === 'online_rider') return 'COD → Online (Rider UPI)';
+  return 'COD (Pending)';
 }
 
 export interface PayoutRecord {
