@@ -244,7 +244,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'customerId', 'customerName', 'customerPhone', 'deliveryAddress', 'deliveryArea',
-          'customerLat', 'customerLng',
+          'customerLat', 'customerLng', 'customerLocationUpdatedAt',
           'vendorId', 'vendorName', 'riderId', 'riderName',
           'riderLat', 'riderLng', 'riderLocationUpdatedAt',
           'items', 'itemsSubtotal',
@@ -263,6 +263,7 @@ service cloud.firestore {
         data.deliveryArea is string && data.deliveryArea.size() >= 2 && data.deliveryArea.size() <= 100 &&
         (!('customerLat' in data) || isValidLat(data.customerLat)) &&
         (!('customerLng' in data) || isValidLng(data.customerLng)) &&
+        (!('customerLocationUpdatedAt' in data) || (data.customerLocationUpdatedAt is number && data.customerLocationUpdatedAt > 0)) &&
         isValidId(data.vendorId) &&
         data.vendorName is string && data.vendorName.size() >= 2 && data.vendorName.size() <= 100 &&
         data.riderId is string && data.riderId.size() <= 128 &&
@@ -560,6 +561,7 @@ service cloud.firestore {
         !('cancelReason' in incoming()) &&
         !('cancelledBy' in incoming()) &&
         !('cancelledAt' in incoming()) &&
+        !('customerLocationUpdatedAt' in incoming()) &&
         incoming().paymentStatus in ['upi_submitted', 'cod_pending'] &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -628,7 +630,12 @@ service cloud.firestore {
                 existing().get('paymentStatus', '') != 'verified' &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['upiRef', 'paymentStatus', 'updatedAt']) &&
                 incoming().paymentStatus == 'upi_submitted' &&
-                incoming().upiRef is string && incoming().upiRef.size() <= 64)
+                incoming().upiRef is string && incoming().upiRef.size() <= 64) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['customerLat', 'customerLng', 'customerLocationUpdatedAt', 'updatedAt']) &&
+                isValidLat(incoming().customerLat) &&
+                isValidLng(incoming().customerLng) &&
+                incoming().customerLocationUpdatedAt is number &&
+                incoming().customerLocationUpdatedAt > 0)
             ))
           ))
         );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  CalendarClock,
   Check,
   ChevronLeft,
   Clock,
@@ -31,6 +32,7 @@ import { signInWithEmailAndPassword, signOut, User as FirebaseUser } from 'fireb
 import {
   auth,
   db,
+  formatDateTime,
   formatInr,
   OperationType,
   sanitizeId,
@@ -86,6 +88,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   const [dishVeg, setDishVeg] = useState(true);
   const [savingDish, setSavingDish] = useState(false);
   const [vendorError, setVendorError] = useState('');
+  const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
 
   const safeVendorErr = (err: unknown, op: OperationType, path: string, label: string) => {
     console.error(`Vendor Firestore ${op} error on ${path}:`, err);
@@ -281,6 +284,8 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   };
 
   const handleUpdateOrderStatus = async (orderId: string, nextStatus: OrderStatus) => {
+    if (orderBusyId) return;
+    setOrderBusyId(orderId);
     setVendorError('');
     try {
       await updateDoc(doc(db, 'orders', orderId), {
@@ -289,6 +294,8 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       });
     } catch (err) {
       safeVendorErr(err, OperationType.UPDATE, `orders/${orderId}`, 'Order status update');
+    } finally {
+      setOrderBusyId(null);
     }
   };
 
@@ -617,13 +624,17 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                     className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-bold text-base text-stone-900">{ord.customerName}</p>
                         <p className="text-xs text-stone-500 font-mono">
                           +91 {ord.customerPhone} · {ord.deliveryArea}
                         </p>
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-stone-700 bg-stone-100 px-2 py-0.5 rounded-md tabular-nums">
+                          <CalendarClock className="w-3 h-3 text-[#E85D04] shrink-0" />
+                          Order: {formatDateTime(ord.createdAt)}
+                        </p>
                       </div>
-                      <span className="text-sm font-extrabold text-stone-900 tabular-nums">
+                      <span className="text-sm font-extrabold text-stone-900 tabular-nums shrink-0">
                         {formatInr(ord.itemsSubtotal)}
                       </span>
                     </div>
@@ -653,15 +664,17 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                         <>
                           <button
                             type="button"
-                            onClick={() => handleUpdateOrderStatus(ord.id, 'accepted')}
-                            className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#E85D04] text-white text-xs font-bold"
+                            disabled={orderBusyId === ord.id}
+                            onClick={() => void handleUpdateOrderStatus(ord.id, 'accepted')}
+                            className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#E85D04] disabled:bg-stone-300 text-white text-xs font-bold"
                           >
-                            Accept Order
+                            {orderBusyId === ord.id ? 'Updating...' : 'Accept Order'}
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleUpdateOrderStatus(ord.id, 'cancelled')}
-                            className="min-h-[42px] px-3 rounded-xl border border-red-200 text-red-600 text-xs font-bold"
+                            disabled={orderBusyId === ord.id}
+                            onClick={() => void handleUpdateOrderStatus(ord.id, 'cancelled')}
+                            className="min-h-[42px] px-3 rounded-xl border border-red-200 disabled:opacity-50 text-red-600 text-xs font-bold"
                           >
                             Reject
                           </button>
@@ -670,19 +683,21 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                       {ord.status === 'accepted' && (
                         <button
                           type="button"
-                          onClick={() => handleUpdateOrderStatus(ord.id, 'preparing')}
-                          className="flex-1 min-h-[42px] px-3 rounded-xl bg-amber-600 text-white text-xs font-bold"
+                          disabled={orderBusyId === ord.id}
+                          onClick={() => void handleUpdateOrderStatus(ord.id, 'preparing')}
+                          className="flex-1 min-h-[42px] px-3 rounded-xl bg-amber-600 disabled:bg-stone-300 text-white text-xs font-bold"
                         >
-                          Mark Preparing
+                          {orderBusyId === ord.id ? 'Updating...' : 'Mark Preparing'}
                         </button>
                       )}
                       {ord.status === 'preparing' && (
                         <button
                           type="button"
-                          onClick={() => handleUpdateOrderStatus(ord.id, 'ready_for_pickup')}
-                          className="flex-1 min-h-[42px] px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                          disabled={orderBusyId === ord.id}
+                          onClick={() => void handleUpdateOrderStatus(ord.id, 'ready_for_pickup')}
+                          className="flex-1 min-h-[42px] px-3 rounded-xl bg-emerald-600 disabled:bg-stone-300 text-white text-xs font-bold"
                         >
-                          Ready for Pickup
+                          {orderBusyId === ord.id ? 'Updating...' : 'Ready for Pickup'}
                         </button>
                       )}
                       {ord.status === 'ready_for_pickup' && (
@@ -933,6 +948,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                         <p className="text-sm font-bold text-stone-900">{p.periodLabel}</p>
                         <p className="text-xs text-stone-500">
                           {p.orderCount} orders · {p.upiOrNote || 'Settled by Admin'}
+                        </p>
+                        <p className="text-[11px] font-medium text-emerald-800 mt-0.5 tabular-nums">
+                          Paid on: {formatDateTime(p.createdAt)}
                         </p>
                       </div>
                       <div className="text-right">

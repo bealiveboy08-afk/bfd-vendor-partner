@@ -245,6 +245,7 @@ export interface Order {
   deliveryArea: string;
   customerLat?: number;
   customerLng?: number;
+  customerLocationUpdatedAt?: number;
   vendorId: string;
   vendorName: string;
   riderId: string;

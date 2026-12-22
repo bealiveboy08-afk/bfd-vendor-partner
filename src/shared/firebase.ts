@@ -216,3 +216,32 @@ export function sortByCreatedDesc<T extends { createdAt?: unknown }>(items: T[])
   return [...items].sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
 }
 
+export function formatDateTime(ts: unknown): string {
+  if (!ts) return '—';
+  let d: Date | null = null;
+  if (typeof ts === 'object' && ts !== null && 'toDate' in ts && typeof (ts as { toDate?: unknown }).toDate === 'function') {
+    d = (ts as { toDate: () => Date }).toDate();
+  } else if (typeof ts === 'number' || typeof ts === 'string') {
+    const parsed = new Date(ts);
+    if (!Number.isNaN(parsed.getTime())) d = parsed;
+  }
+  if (!d || Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatRelativeTime(ts?: number): string {
+  if (!ts || typeof ts !== 'number' || ts <= 0) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 15) return 'Just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min ago`;
+  return formatDateTime(ts);
+}
