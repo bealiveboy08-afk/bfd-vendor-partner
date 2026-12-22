@@ -320,23 +320,46 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   const handleAddDish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vendor) return;
+    const cleanName = dishName.trim().slice(0, 100);
+    const cleanCat = (dishCategory.trim() || 'Specials').slice(0, 50);
+    const cleanDesc = dishDesc.trim().slice(0, 240);
     const priceNum = Number(dishPrice);
-    if (dishName.trim().length < 2 || Number.isNaN(priceNum) || priceNum <= 0) return;
+    if (cleanName.length < 2) {
+      setVendorError('Dish ka naam kam se kam 2 letters ka likhein.');
+      return;
+    }
+    if (cleanCat.length < 2) {
+      setVendorError('Category kam se kam 2 letters ki rakhein.');
+      return;
+    }
+    if (Number.isNaN(priceNum) || priceNum <= 0 || priceNum > 25000) {
+      setVendorError('Price ₹1 se ₹25,000 ke beech daalein.');
+      return;
+    }
+
+    const safeImg =
+      vendor.imageUrl &&
+      vendor.imageUrl.length <= 300 &&
+      (vendor.imageUrl.startsWith('https://') ||
+        vendor.imageUrl.startsWith('/src/assets/images/') ||
+        vendor.imageUrl.startsWith('/assets/'))
+        ? vendor.imageUrl
+        : GENERATED_IMAGES.paneerTikka;
 
     setSavingDish(true);
     setVendorError('');
-    const itemId = `${sanitizeId(dishName)}_${Date.now().toString(36)}`;
+    const itemId = `${sanitizeId(cleanName)}_${Date.now().toString(36)}`;
     try {
       await setDoc(doc(db, 'vendors', vendor.id, 'menuItems', itemId), {
         id: itemId,
         vendorId: vendor.id,
-        name: dishName.trim(),
-        description: dishDesc.trim(),
-        category: dishCategory.trim() || 'Specials',
+        name: cleanName,
+        description: cleanDesc,
+        category: cleanCat,
         price: priceNum,
         isVeg: dishVeg,
         isAvailable: true,
-        imageUrl: vendor.imageUrl || GENERATED_IMAGES.paneerTikka,
+        imageUrl: safeImg,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -500,6 +523,12 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             type="button"
             onClick={() => {
               setVendorId(null);
+              setVendor(null);
+              setVendorAccount(null);
+              setOrders([]);
+              setMenuItems([]);
+              setPayouts([]);
+              setVendorError('');
               if (auth.currentUser?.email !== ADMIN_EMAIL) void signOut(auth);
             }}
             className="min-h-[44px] px-5 rounded-xl bg-stone-900 text-white text-sm font-semibold"
@@ -576,6 +605,11 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             type="button"
             onClick={() => {
               setVendorId(null);
+              setVendor(null);
+              setVendorAccount(null);
+              setOrders([]);
+              setMenuItems([]);
+              setPayouts([]);
               setVendorError('');
               if (auth.currentUser?.email !== ADMIN_EMAIL) void signOut(auth);
             }}
