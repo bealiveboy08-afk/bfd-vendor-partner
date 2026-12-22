@@ -213,6 +213,9 @@ export function LegalFooter({ className = '' }: { className?: string }) {
           Terms &amp; Rent Policy
         </button>
       </div>
+      <p className={`mt-2 text-xs font-extrabold tracking-[0.22em] uppercase text-[#E85D04] ${className.includes('justify-start') ? 'text-left' : 'text-center'}`}>
+        OMAINS
+      </p>
       <LegalModal
         openTab={openTab}
         onClose={() => setOpenTab(null)}

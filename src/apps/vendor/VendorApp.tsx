@@ -692,6 +692,27 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                             : 'Waiting for Delivery Partner to claim'}
                         </p>
                       )}
+                      {ord.status === 'cancelled' && (
+                        <div className="w-full p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 space-y-0.5">
+                          <p className="font-bold text-red-900">
+                            Cancelled
+                            {ord.cancelledBy
+                              ? ` (by ${
+                                  ord.cancelledBy === 'delivery'
+                                    ? 'Delivery Partner'
+                                    : ord.cancelledBy === 'vendor'
+                                    ? 'Hotel / Vendor'
+                                    : ord.cancelledBy === 'customer'
+                                    ? 'Customer'
+                                    : 'Admin'
+                                })`
+                              : ''}
+                          </p>
+                          {ord.cancelReason && (
+                            <p className="font-medium">Reason: {ord.cancelReason}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -927,11 +948,12 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                 </div>
               )}
             </div>
-            <div className="pt-2">
-              <LegalFooter className="justify-start" />
-            </div>
           </div>
         )}
+
+        <footer className="pt-4 pb-2">
+          <LegalFooter />
+        </footer>
       </main>
 
       {/* Mobile Bottom Tab Bar */}

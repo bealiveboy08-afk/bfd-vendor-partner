@@ -227,6 +227,15 @@ export type PaymentStatus =
   | 'cod_online_collected';
 export type CollectedMode = 'cash' | 'online_admin' | 'online_rider';
 
+export type CancelledBy = 'customer' | 'vendor' | 'delivery' | 'admin';
+
+export const RIDER_CANCEL_REASONS = [
+  'Customer khana nahi lena chahta',
+  'Customer phone nahi utha raha / unavailable',
+  'Accident / bike problem ho gaya',
+  'Khana kharab / gir gaya',
+] as const;
+
 export interface Order {
   id: string;
   customerId: string;
@@ -256,6 +265,9 @@ export interface Order {
   collectedAt?: number;
   upiRef?: string;
   status: OrderStatus;
+  cancelReason?: string;
+  cancelledBy?: CancelledBy;
+  cancelledAt?: number;
   vendorSettled: boolean;
   riderSettled: boolean;
   vendorPayoutId?: string;

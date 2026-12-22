@@ -250,7 +250,8 @@ service cloud.firestore {
           'items', 'itemsSubtotal',
           'deliveryFee', 'discountAmount', 'promoCode', 'commissionAmount', 'totalAmount', 'paymentMethod', 'paymentStatus',
           'collectedMode', 'collectedAt',
-          'upiRef', 'status', 'vendorSettled', 'riderSettled', 'vendorPayoutId', 'riderPayoutId',
+          'upiRef', 'status', 'cancelReason', 'cancelledBy', 'cancelledAt',
+          'vendorSettled', 'riderSettled', 'vendorPayoutId', 'riderPayoutId',
           'createdAt', 'updatedAt'
         ]) &&
         data.id == orderId &&
@@ -282,6 +283,9 @@ service cloud.firestore {
         (!('collectedAt' in data) || (data.collectedAt is number && data.collectedAt > 0)) &&
         (!('upiRef' in data) || (data.upiRef is string && data.upiRef.size() <= 64)) &&
         data.status in ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'delivered', 'cancelled'] &&
+        (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() >= 3 && data.cancelReason.size() <= 200)) &&
+        (!('cancelledBy' in data) || data.cancelledBy in ['customer', 'vendor', 'delivery', 'admin']) &&
+        (!('cancelledAt' in data) || (data.cancelledAt is number && data.cancelledAt > 0)) &&
         data.vendorSettled is bool &&
         data.riderSettled is bool &&
         (!('vendorPayoutId' in data) || (data.vendorPayoutId is string && data.vendorPayoutId.size() <= 128)) &&
@@ -553,6 +557,9 @@ service cloud.firestore {
         !('riderLocationUpdatedAt' in incoming()) &&
         !('collectedMode' in incoming()) &&
         !('collectedAt' in incoming()) &&
+        !('cancelReason' in incoming()) &&
+        !('cancelledBy' in incoming()) &&
+        !('cancelledAt' in incoming()) &&
         incoming().paymentStatus in ['upi_submitted', 'cod_pending'] &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
@@ -561,24 +568,25 @@ service cloud.firestore {
 
       allow update: if isVerifiedUser() &&
         isValidId(orderId) &&
-        isValidOrder(incoming(), orderId) &&
         incoming().customerId == existing().customerId &&
         incoming().vendorId == existing().vendorId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Tier 1: Admin override & 7-day settlement actions
-          isAdmin() ||
-          // Terminal State Locking for non-admins
-          (!(existing().status in ['delivered', 'cancelled']) && (
-            // Tier 2A: Vendor updates kitchen status (short-circuit on affectedKeys before vendor doc lookup)
+          // Tier 1: Admin override & 7-day settlement actions (full schema check)
+          (isAdmin() && isValidOrder(incoming(), orderId)) ||
+          // Terminal State Locking for non-admins + strict per-field allowlist validation
+          (!(existing().get('status', '') in ['delivered', 'cancelled']) && (
+            // Tier 2A: Vendor updates kitchen status
             (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
               incoming().status in ['accepted', 'preparing', 'ready_for_pickup', 'cancelled'] &&
               isVendorOwner(existing().vendorId)) ||
             // Tier 2B: Delivery partner claims unassigned kitchen-accepted order
             (hasStaffRole('delivery') &&
               existing().get('riderId', '') == '' &&
-              existing().status in ['accepted', 'preparing', 'ready_for_pickup'] &&
+              existing().get('status', '') in ['accepted', 'preparing', 'ready_for_pickup'] &&
               incoming().riderId == staffRefId() &&
+              incoming().riderId is string && incoming().riderId.size() >= 1 && incoming().riderId.size() <= 128 &&
+              incoming().riderName is string && incoming().riderName.size() <= 80 &&
               incoming().diff(existing()).affectedKeys().hasOnly(['riderId', 'riderName', 'updatedAt'])) ||
             // Tier 2C-1: Assigned Delivery partner marks order picked up
             (isAssignedDeliveryRider(existing()) &&
@@ -589,25 +597,38 @@ service cloud.firestore {
               incoming().status == 'delivered' &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'collectedAt', 'upiRef', 'updatedAt']) &&
               (
-                (incoming().paymentStatus == existing().paymentStatus &&
+                (incoming().paymentStatus == existing().get('paymentStatus', '') &&
                   !incoming().diff(existing()).affectedKeys().hasAny(['collectedMode', 'collectedAt', 'upiRef'])) ||
-                (existing().paymentMethod == 'cod' && (
+                (existing().get('paymentMethod', '') == 'cod' && (
                   (incoming().paymentStatus == 'cod_collected' &&
                     incoming().collectedMode == 'cash' &&
-                    'collectedAt' in incoming() &&
+                    incoming().collectedAt is number && incoming().collectedAt > 0 &&
                     !incoming().diff(existing()).affectedKeys().hasAny(['upiRef'])) ||
                   (incoming().paymentStatus == 'cod_online_collected' &&
                     incoming().collectedMode in ['online_admin', 'online_rider'] &&
-                    'collectedAt' in incoming())
+                    incoming().collectedAt is number && incoming().collectedAt > 0 &&
+                    (!('upiRef' in incoming()) || (incoming().upiRef is string && incoming().upiRef.size() <= 64)))
                 ))
               )) ||
+            // Tier 2C-3: Assigned Delivery partner cancels active order with mandatory reason
+            (isAssignedDeliveryRider(existing()) &&
+              incoming().status == 'cancelled' &&
+              incoming().cancelledBy == 'delivery' &&
+              incoming().cancelReason is string &&
+              incoming().cancelReason.size() >= 3 &&
+              incoming().cancelReason.size() <= 200 &&
+              incoming().cancelledAt is number && incoming().cancelledAt > 0 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'cancelledBy', 'cancelledAt', 'updatedAt'])) ||
             // Tier 2D: Customer cancels newly placed order or submits UPI reference (only for unpaid UPI QR orders)
             (existing().customerId == request.auth.uid && (
-              (existing().status == 'placed' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-              (existing().paymentMethod == 'upi_qr' &&
-                existing().paymentStatus != 'verified' &&
+              (existing().get('status', '') == 'placed' &&
+                incoming().status == 'cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+              (existing().get('paymentMethod', '') == 'upi_qr' &&
+                existing().get('paymentStatus', '') != 'verified' &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['upiRef', 'paymentStatus', 'updatedAt']) &&
-                incoming().paymentStatus == 'upi_submitted')
+                incoming().paymentStatus == 'upi_submitted' &&
+                incoming().upiRef is string && incoming().upiRef.size() <= 64)
             ))
           ))
         );
