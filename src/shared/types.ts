@@ -385,3 +385,14 @@ export function computePromoDiscount(promo: PromoCode, subtotal: number): number
   return Math.max(0, Math.min(Math.round(raw), subtotal));
 }
 
+export type NotificationCategory = 'new_hotel' | 'offer' | 'news';
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  category: NotificationCategory;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

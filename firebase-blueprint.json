@@ -262,6 +262,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "code", "vendorId", "vendorName", "discountType", "discountValue", "minOrderAmount", "isActive", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Admin-published news, new hotel launches, and offer alerts shown to verified customers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["new_hotel", "offer", "news"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "category", "isActive", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -312,6 +327,10 @@
     "/promoCodes/{codeId}": {
       "schema": { "$ref": "#/entities/PromoCode" },
       "description": "Hotel-specific discount promo codes managed by Admin."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Admin-published announcements and new hotel news alerts for customers."
     }
   }
 }

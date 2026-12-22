@@ -369,6 +369,18 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll(['id', 'title', 'message', 'category', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'message', 'category', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.id == notifId &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.message is string && data.message.size() >= 3 && data.message.size() <= 400 &&
+        data.category in ['new_hotel', 'offer', 'news'] &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidPromoUsageForOrder(data) {
       return !('discountAmount' in data) ||
         data.discountAmount == 0 ||
@@ -403,6 +415,7 @@ service cloud.firestore {
         isValidId(uid) &&
         isValidCustomer(incoming(), uid) &&
         isOwner(uid) &&
+        incoming().otpVerified == false &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isVerifiedUser() &&
@@ -411,7 +424,8 @@ service cloud.firestore {
         (isOwner(uid) || isAdmin()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'locationArea', 'addressLine', 'lat', 'lng', 'locationEnabled', 'otpVerified', 'updatedAt']);
+        (isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'locationArea', 'addressLine', 'lat', 'lng', 'locationEnabled', 'updatedAt']));
       allow delete: if isAdmin() && isValidId(uid);
     }
 
@@ -707,6 +721,21 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(codeId);
+    }
+
+    match /notifications/{notifId} {
+      allow get, list: if isVerifiedUser() && (existing().isActive == true || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(notifId);
     }
   }
 }
