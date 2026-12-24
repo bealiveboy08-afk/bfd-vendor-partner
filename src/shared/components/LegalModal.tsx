@@ -30,8 +30,8 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
             )}
             <h2 className="text-base sm:text-lg font-extrabold text-stone-900 truncate">
               {openTab === 'privacy'
-                ? 'Privacy Policy — BFD Bhinmal Food Delivery'
-                : 'Terms of Service & Partner Rent Policy'}
+                ? 'Privacy Policy — BFD (Omains)'
+                : 'Terms & Conditions — BFD (Omains)'}
             </h2>
           </div>
           <button
@@ -89,17 +89,17 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
                   <li><strong>Account &amp; Contact Data:</strong> Full name, 10-digit Indian mobile number (verified via 6-digit OTP), and Bhinmal delivery locality/address landmark.</li>
                   <li><strong>Location (GPS) Data:</strong> Customer GPS coordinates are checked to confirm service availability within Bhinmal ({BHINMAL_MAX_RADIUS_KM} km radius) and assist delivery drop-off. Delivery partner live GPS is shared <strong>only while an assigned order is active</strong> and stops automatically when delivered or cancelled.</li>
                   <li><strong>Order &amp; Payment Metadata:</strong> Ordered items, bill total, promo code used, delivery fee, payment method (UPI QR or Cash on Delivery), and optional UPI reference/UTR number. <strong>We never collect or store your card numbers, bank passwords, or UPI MPIN.</strong></li>
-                  <li><strong>Partner &amp; Staff Data:</strong> Hotel/cafe business details, menu items, vehicle info (for delivery partners), and payout settlement records.</li>
+                  <li><strong>Partner &amp; Staff Data:</strong> Hotel/cafe business details, shop photo, menu items, payment UPI QR code, vehicle info (for delivery partners), and direct order records.</li>
                 </ul>
               </section>
 
               <section className="space-y-1.5">
                 <h3 className="font-bold text-stone-900">3. How We Use &amp; Protect Your Data</h3>
                 <ul className="list-disc pl-5 space-y-1">
-                  <li>To authenticate your account safely via server-verified OTP and prevent unauthorized access or fake orders.</li>
-                  <li>To process food orders, show live delivery status/map tracking, and calculate accurate 7-day settlements.</li>
+                  <li>To authenticate your account safely and prevent unauthorized access or fake orders.</li>
+                  <li>To process food orders, display hotel/rider UPI QR codes for direct payments, show live order status/tracking, and maintain accurate sales &amp; earnings records.</li>
                   <li>All database access is protected by encrypted HTTPS connections, Firebase Authentication, and strict role-based security rules so other customers cannot read your profile, phone number, or order history.</li>
-                  <li><strong>No Data Selling:</strong> BFD never sells, rents, or trades customer, hotel, or rider personal information to third-party advertisers.</li>
+                  <li><strong>No Data Selling:</strong> BFD (Omains) never sells, rents, or trades customer, hotel, or rider personal information to third-party advertisers.</li>
                 </ul>
               </section>
 
@@ -144,7 +144,7 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
                   BFD does <strong>not</strong> charge per-order commission on hotel food sales. Partner hotels &amp; cafes pay a <strong>fixed monthly platform rent of up to ₹2,500/month</strong> (as agreed in writing/onboarding with BFD Admin) for listing, order management, and digital access on the platform.
                 </p>
                 <ul className="list-disc pl-5 space-y-1">
-                  <li><strong>Zero Order Commission:</strong> 100% of delivered food item value (net of any hotel-authorized promo discount) is settled to the partner hotel on the 7-day payout cycle.</li>
+                  <li><strong>Zero Order Commission &amp; Direct Settlement:</strong> Omains (BFD) does <strong>not</strong> hold or distribute order money. Customers pay 100% of the food bill directly to the Hotel/Vendor (via the hotel&apos;s UPI QR or Cash on Delivery) and pay the delivery charge directly to the Delivery Partner.</li>
                   <li><strong>Optional Top Promotions:</strong> Featured top-banner placements (e.g., ₹5,000/month for an agreed duration) are optional and billed separately from the monthly platform rent.</li>
                   <li><strong>Food Quality &amp; Pricing:</strong> Partner hotels are responsible for food safety, hygiene, FSSAI compliance, accurate menu pricing, and timely preparation.</li>
                   <li><strong>Rent Renewal &amp; Pause:</strong> Monthly rent is payable in advance for each billing month. If rent remains overdue after reminder, the listing may be temporarily paused until cleared.</li>
@@ -152,9 +152,9 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
               </section>
 
               <section className="space-y-1.5">
-                <h3 className="font-bold text-stone-900">3. Delivery Partner Terms &amp; 7-Day Settlements</h3>
+                <h3 className="font-bold text-stone-900">3. Delivery Partner Terms &amp; Direct Fee Collection</h3>
                 <p>
-                  Delivery partners operate using Admin-issued credentials and receive the agreed per-order delivery fee. Cash collected on COD orders is recorded against the rider ledger and adjusted during the 7-day settlement cycle with Admin. Riders must follow traffic safety rules and handle customer contact details strictly for order delivery.
+                  Delivery partners operate using Admin-issued credentials and collect the agreed per-order delivery fee directly from the customer (via Cash or the rider&apos;s own UPI QR at the doorstep). On Cash-on-Delivery (COD) orders paid in cash, the delivery partner keeps the delivery fee and hands the food bill amount directly to the partner hotel. Riders must follow traffic safety rules and handle customer contact details strictly for order delivery.
                 </p>
               </section>
 

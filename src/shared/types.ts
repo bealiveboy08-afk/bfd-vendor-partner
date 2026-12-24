@@ -125,6 +125,7 @@ export interface VendorStore {
   prepTimeMins: number;
   rating: number;
   imageUrl?: string;
+  upiQrUrl?: string;
   lat?: number;
   lng?: number;
   isActive: boolean;
@@ -170,6 +171,8 @@ export interface DeliveryPartner {
   vehicleType: string;
   vehicleNumber?: string;
   perOrderFee: number;
+  photoUrl?: string;
+  upiQrUrl?: string;
   isActive: boolean;
   isOnline: boolean;
   ownerUid?: string;
@@ -225,7 +228,9 @@ export type PaymentStatus =
   | 'cod_pending'
   | 'cod_collected'
   | 'cod_online_collected';
-export type CollectedMode = 'cash' | 'online_admin' | 'online_rider';
+export type CollectedMode = 'cash' | 'online_admin' | 'online_rider' | 'online_direct';
+export type FoodPaymentMode = 'online_hotel_qr' | 'cash_doorstep' | 'online_hotel_doorstep';
+export type DeliveryPaymentMode = 'cash_doorstep' | 'online_rider_qr';
 
 export type CancelledBy = 'customer' | 'vendor' | 'delivery' | 'admin';
 
@@ -263,6 +268,8 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   collectedMode?: CollectedMode;
+  foodPaymentMode?: FoodPaymentMode;
+  deliveryPaymentMode?: DeliveryPaymentMode;
   collectedAt?: number;
   upiRef?: string;
   status: OrderStatus;
@@ -277,10 +284,17 @@ export interface Order {
   updatedAt?: unknown;
 }
 
+export function getNetFoodAmount(
+  ord: Pick<Order, 'itemsSubtotal' | 'discountAmount'>
+): number {
+  return Math.max(0, Math.round(ord.itemsSubtotal - (ord.discountAmount || 0)));
+}
+
 export function getCodCollectionBucket(
   ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode'>
-): 'none' | 'pending' | 'cash' | 'online_admin' | 'online_rider' {
+): 'none' | 'pending' | 'cash' | 'online_admin' | 'online_rider' | 'online_direct' {
   if (ord.paymentMethod !== 'cod') return 'none';
+  if (ord.collectedMode === 'online_direct') return 'online_direct';
   if (ord.collectedMode === 'online_admin') return 'online_admin';
   if (ord.collectedMode === 'online_rider') return 'online_rider';
   if (ord.collectedMode === 'cash' || ord.paymentStatus === 'cod_collected') return 'cash';
@@ -294,17 +308,81 @@ export function isAmountHeldByRider(
   return bucket === 'cash' || bucket === 'online_rider';
 }
 
+export function getOrderFoodBucket(
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode' | 'foodPaymentMode' | 'status'>
+): 'online_checkout' | 'online_doorstep' | 'cash' | 'pending' {
+  if (ord.foodPaymentMode === 'online_hotel_qr') return 'online_checkout';
+  if (ord.foodPaymentMode === 'online_hotel_doorstep') return 'online_doorstep';
+  if (ord.foodPaymentMode === 'cash_doorstep') return 'cash';
+  if (ord.paymentMethod === 'upi_qr') return 'online_checkout';
+  const codBucket = getCodCollectionBucket(ord);
+  if (codBucket === 'cash') return 'cash';
+  if (codBucket === 'online_direct' || codBucket === 'online_admin' || codBucket === 'online_rider') {
+    return 'online_doorstep';
+  }
+  return 'pending';
+}
+
+export function getOrderDeliveryBucket(
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode' | 'deliveryPaymentMode' | 'status'>
+): 'cash' | 'online_qr' | 'pending' {
+  if (ord.deliveryPaymentMode === 'online_rider_qr') return 'online_qr';
+  if (ord.deliveryPaymentMode === 'cash_doorstep') return 'cash';
+  if (ord.status !== 'delivered') return 'pending';
+  if (ord.collectedMode === 'online_direct' || ord.collectedMode === 'online_rider') return 'online_qr';
+  return 'cash';
+}
+
+export function getTimestampMs(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'object' && ts !== null && 'toMillis' in ts && typeof (ts as { toMillis?: unknown }).toMillis === 'function') {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  if (typeof ts === 'number' && Number.isFinite(ts)) return ts;
+  if (typeof ts === 'string') {
+    const parsed = new Date(ts).getTime();
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+}
+
+export function getOrderSettlementDate(
+  ord: Pick<Order, 'collectedAt' | 'updatedAt' | 'createdAt'>
+): Date | null {
+  const ms = ord.collectedAt || getTimestampMs(ord.createdAt) || getTimestampMs(ord.updatedAt);
+  if (!ms || ms <= 0) return null;
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function isSameLocalDay(d: Date | null, ref: Date = new Date()): boolean {
+  if (!d) return false;
+  return (
+    d.getFullYear() === ref.getFullYear() &&
+    d.getMonth() === ref.getMonth() &&
+    d.getDate() === ref.getDate()
+  );
+}
+
+export function isSameLocalMonth(d: Date | null, ref: Date = new Date()): boolean {
+  if (!d) return false;
+  return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+}
+
 export function formatOrderPaymentLabel(
-  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode'>
+  ord: Pick<Order, 'paymentMethod' | 'paymentStatus' | 'collectedMode' | 'foodPaymentMode' | 'deliveryPaymentMode'>
 ): string {
   if (ord.paymentMethod === 'upi_qr') {
-    return ord.paymentStatus === 'verified' ? 'UPI QR (Verified)' : 'UPI QR (Pending Verify)';
+    if (ord.deliveryPaymentMode === 'online_rider_qr') return 'Online (Hotel QR + Rider QR)';
+    if (ord.deliveryPaymentMode === 'cash_doorstep') return 'Online Food + Cash Fee';
+    return 'Food Paid Online to Hotel';
   }
   const bucket = getCodCollectionBucket(ord);
-  if (bucket === 'cash') return 'COD → Cash Liya';
-  if (bucket === 'online_admin') return 'COD → Online (Admin QR)';
-  if (bucket === 'online_rider') return 'COD → Online (Rider UPI)';
-  return 'COD (Pending)';
+  if (bucket === 'online_direct') return 'COD → Doorstep Online QRs';
+  if (bucket === 'cash') return 'COD → Collected Cash';
+  if (bucket === 'online_admin') return 'COD → Online (Legacy Admin QR)';
+  if (bucket === 'online_rider') return 'COD → Online (Rider QR)';
+  return 'COD (Cash / QR at Doorstep)';
 }
 
 export interface PayoutRecord {

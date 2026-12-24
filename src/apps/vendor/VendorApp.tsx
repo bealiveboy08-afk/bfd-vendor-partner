@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CalendarClock,
-  Check,
   ChevronLeft,
   Clock,
   IndianRupee,
@@ -10,6 +9,7 @@ import {
   LogOut,
   Plus,
   Power,
+  QrCode,
   Store,
   Trash2,
   Utensils,
@@ -45,14 +45,19 @@ import {
   ADMIN_EMAIL,
   formatOrderPaymentLabel,
   GENERATED_IMAGES,
+  getNetFoodAmount,
+  getOrderFoodBucket,
+  getOrderSettlementDate,
+  isSameLocalDay,
+  isSameLocalMonth,
   MenuItem,
   Order,
   OrderStatus,
-  PayoutRecord,
   StaffProfile,
   VendorAccount,
   VendorStore,
 } from '../../shared/types';
+import { isValidImageSrc } from '../../shared/imageUpload';
 import { LegalFooter } from '../../shared/components/LegalModal';
 
 interface VendorAppProps {
@@ -77,7 +82,6 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   const [activeTab, setActiveTab] = useState<VendorTab>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [payouts, setPayouts] = useState<PayoutRecord[]>([]);
 
   // Add new dish form
   const [showAddDish, setShowAddDish] = useState(false);
@@ -125,7 +129,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     };
   }, [authReady, firebaseUser]);
 
-  // Subscribe to vendor doc, menu, orders, and payouts once vendorId is active
+  // Subscribe to vendor doc, menu, and orders once vendorId is active
   useEffect(() => {
     if (!vendorId || !authReady || !firebaseUser) return;
 
@@ -157,7 +161,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       query(
         collection(db, 'orders'),
         where('vendorId', '==', vendorId),
-        limit(60)
+        limit(300)
       ),
       (snap) => {
         setOrders(sortByCreatedDesc(snap.docs.map((d) => d.data() as Order)));
@@ -165,25 +169,11 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       (err) => safeVendorErr(err, OperationType.LIST, 'orders', 'Live orders')
     );
 
-    const unsubPayouts = onSnapshot(
-      query(
-        collection(db, 'payouts'),
-        where('recipientType', '==', 'vendor'),
-        where('recipientId', '==', vendorId),
-        limit(30)
-      ),
-      (snap) => {
-        setPayouts(sortByCreatedDesc(snap.docs.map((d) => d.data() as PayoutRecord)));
-      },
-      (err) => safeVendorErr(err, OperationType.LIST, 'payouts', 'Payout history')
-    );
-
     return () => {
       unsubVendor();
       unsubAcc();
       unsubMenu();
       unsubOrders();
-      unsubPayouts();
     };
   }, [vendorId, authReady, firebaseUser]);
 
@@ -389,18 +379,47 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     }
   };
 
-  const earningsSummary = useMemo(() => {
-    const delivered = orders.filter((o) => o.status === 'delivered');
-    const unsettled = delivered.filter((o) => !o.vendorSettled);
-    const unsettledAmount = unsettled.reduce((sum, o) => sum + o.itemsSubtotal, 0);
-    const totalSales = delivered.reduce((sum, o) => sum + o.itemsSubtotal, 0);
-    return {
-      deliveredCount: delivered.length,
-      unsettledCount: unsettled.length,
-      unsettledAmount,
-      totalSales,
-    };
-  }, [orders]);
+  const deliveredOrders = useMemo(
+    () => orders.filter((o) => o.status === 'delivered'),
+    [orders]
+  );
+
+  const salesSummary = useMemo(() => {
+    const now = new Date();
+    const makeBucket = () => ({ total: 0, cash: 0, online: 0, count: 0 });
+    const today = makeBucket();
+    const month = makeBucket();
+    const lifetime = makeBucket();
+
+    for (const o of deliveredOrders) {
+      const foodAmt = getNetFoodAmount(o);
+      const bucket = getOrderFoodBucket(o);
+      const dt = getOrderSettlementDate(o);
+
+      const isOnlineBucket = bucket === 'online_checkout' || bucket === 'online_doorstep';
+
+      lifetime.total += foodAmt;
+      lifetime.count += 1;
+      if (isOnlineBucket) lifetime.online += foodAmt;
+      else lifetime.cash += foodAmt;
+
+      if (dt && isSameLocalMonth(dt, now)) {
+        month.total += foodAmt;
+        month.count += 1;
+        if (isOnlineBucket) month.online += foodAmt;
+        else month.cash += foodAmt;
+      }
+
+      if (dt && isSameLocalDay(dt, now)) {
+        today.total += foodAmt;
+        today.count += 1;
+        if (isOnlineBucket) today.online += foodAmt;
+        else today.cash += foodAmt;
+      }
+    }
+
+    return { today, month, lifetime };
+  }, [deliveredOrders]);
 
   // --- LOGIN GATE ---
   if (!vendorId) {
@@ -527,7 +546,6 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
               setVendorAccount(null);
               setOrders([]);
               setMenuItems([]);
-              setPayouts([]);
               setVendorError('');
               if (auth.currentUser?.email !== ADMIN_EMAIL) void signOut(auth);
             }}
@@ -582,7 +600,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
             onClick={() => setActiveTab('earnings')}
             className={`whitespace-nowrap ${activeTab === 'earnings' ? 'text-[#E85D04] font-semibold' : 'text-stone-600'}`}
           >
-            7-Day Payouts
+            Sales Dashboard
           </button>
         </nav>
 
@@ -609,7 +627,6 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
               setVendorAccount(null);
               setOrders([]);
               setMenuItems([]);
-              setPayouts([]);
               setVendorError('');
               if (auth.currentUser?.email !== ADMIN_EMAIL) void signOut(auth);
             }}
@@ -668,9 +685,16 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                           Order: {formatDateTime(ord.createdAt)}
                         </p>
                       </div>
-                      <span className="text-sm font-extrabold text-stone-900 tabular-nums shrink-0">
-                        {formatInr(ord.itemsSubtotal)}
-                      </span>
+                      <div className="text-right shrink-0">
+                        <span className="text-sm font-extrabold text-stone-900 tabular-nums">
+                          {formatInr(getNetFoodAmount(ord))}
+                        </span>
+                        {(ord.discountAmount ?? 0) > 0 && (
+                          <p className="text-[10px] font-medium text-emerald-700">
+                            after -{formatInr(ord.discountAmount ?? 0)} promo
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="py-2 border-y border-stone-100 text-sm text-stone-800 space-y-1">
@@ -929,74 +953,183 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
           </div>
         )}
 
-        {/* 7-DAY PAYOUTS & SUBSCRIPTION TAB */}
+        {/* SALES DASHBOARD & MONTHLY PLAN TAB */}
         {activeTab === 'earnings' && (
           <div className="space-y-6">
-            <h1 className="text-xl font-extrabold text-stone-900">
-              7-Day Settlements & Monthly Plan
-            </h1>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-extrabold text-stone-900">
+                  Sales Dashboard (Direct Settlement)
+                </h1>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Sirf Food Bill track hota hai (delivery fee excluded). Omains order ka paisa hold nahi karta.
+                </p>
+              </div>
+              {isValidImageSrc(vendor?.upiQrUrl) ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+                  <QrCode className="w-3.5 h-3.5" />
+                  Hotel UPI QR Active
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  Ask Admin to Upload UPI QR
+                </span>
+              )}
+            </div>
 
             <div className="grid sm:grid-cols-3 gap-4">
-              <div className="bg-white border border-stone-200 rounded-2xl p-5">
-                <p className="text-xs font-medium text-stone-500">Pending 7-Day Payout</p>
-                <p className="mt-1 text-2xl font-extrabold text-[#E85D04] tabular-nums">
-                  {formatInr(earningsSummary.unsettledAmount)}
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-2">
+                <p className="text-xs font-semibold text-stone-500">Today&apos;s Food Sales</p>
+                <p className="text-2xl font-extrabold text-[#E85D04] tabular-nums">
+                  {formatInr(salesSummary.today.total)}
                 </p>
-                <p className="mt-1 text-xs text-stone-500 tabular-nums">
-                  From {earningsSummary.unsettledCount} delivered orders (₹0 commission)
+                <p className="text-[11px] text-stone-500 tabular-nums">
+                  {salesSummary.today.count} delivered orders
                 </p>
+                <div className="pt-2 border-t border-stone-100 grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5">
+                    <p className="text-emerald-700 font-medium">Cash</p>
+                    <p className="font-bold text-emerald-900 tabular-nums">
+                      {formatInr(salesSummary.today.cash)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-sky-50 px-2.5 py-1.5">
+                    <p className="text-sky-700 font-medium">Online QR</p>
+                    <p className="font-bold text-sky-900 tabular-nums">
+                      {formatInr(salesSummary.today.online)}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="bg-white border border-stone-200 rounded-2xl p-5">
-                <p className="text-xs font-medium text-stone-500">Total Delivered Food Sales</p>
-                <p className="mt-1 text-2xl font-extrabold text-stone-900 tabular-nums">
-                  {formatInr(earningsSummary.totalSales)}
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-2">
+                <p className="text-xs font-semibold text-stone-500">This Month&apos;s Food Sales</p>
+                <p className="text-2xl font-extrabold text-stone-900 tabular-nums">
+                  {formatInr(salesSummary.month.total)}
                 </p>
-                <p className="mt-1 text-xs text-stone-500 tabular-nums">
-                  {earningsSummary.deliveredCount} total orders completed
+                <p className="text-[11px] text-stone-500 tabular-nums">
+                  {salesSummary.month.count} delivered orders
                 </p>
+                <div className="pt-2 border-t border-stone-100 grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5">
+                    <p className="text-emerald-700 font-medium">Cash</p>
+                    <p className="font-bold text-emerald-900 tabular-nums">
+                      {formatInr(salesSummary.month.cash)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-sky-50 px-2.5 py-1.5">
+                    <p className="text-sky-700 font-medium">Online QR</p>
+                    <p className="font-bold text-sky-900 tabular-nums">
+                      {formatInr(salesSummary.month.online)}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="bg-white border border-stone-200 rounded-2xl p-5">
-                <p className="text-xs font-medium text-stone-500">Monthly Platform Fee</p>
-                <p className="mt-1 text-2xl font-extrabold text-stone-900 tabular-nums">
-                  {formatInr(vendorAccount?.monthlyFee ?? vendor?.monthlyFee ?? 0)}
+
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-2">
+                <p className="text-xs font-semibold text-stone-500">Total Lifetime Food Sales</p>
+                <p className="text-2xl font-extrabold text-stone-900 tabular-nums">
+                  {formatInr(salesSummary.lifetime.total)}
                 </p>
-                <p className="mt-1 text-xs font-semibold text-emerald-700">
-                  Status: {vendorAccount?.subscriptionStatus === 'paid' ? 'Paid' : 'Due'}
+                <p className="text-[11px] text-stone-500 tabular-nums">
+                  {salesSummary.lifetime.count} total delivered orders
                 </p>
+                <div className="pt-2 border-t border-stone-100 grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="rounded-lg bg-emerald-50 px-2.5 py-1.5">
+                    <p className="text-emerald-700 font-medium">Cash</p>
+                    <p className="font-bold text-emerald-900 tabular-nums">
+                      {formatInr(salesSummary.lifetime.cash)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-sky-50 px-2.5 py-1.5">
+                    <p className="text-sky-700 font-medium">Online QR</p>
+                    <p className="font-bold text-sky-900 tabular-nums">
+                      {formatInr(salesSummary.lifetime.online)}
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
 
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold text-stone-500">Monthly Platform Rent</p>
+                  <p className="mt-1 text-xl font-extrabold text-stone-900 tabular-nums">
+                    {formatInr(vendorAccount?.monthlyFee ?? vendor?.monthlyFee ?? 0)}
+                    <span className="text-xs font-medium text-stone-500"> / month</span>
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-emerald-700">
+                    Status: {vendorAccount?.subscriptionStatus === 'paid' ? 'Paid' : 'Due'} · ₹0 order commission
+                  </p>
+                </div>
+              </div>
+              {isValidImageSrc(vendor?.upiQrUrl) && (
+                <div className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center gap-4">
+                  <img
+                    src={vendor!.upiQrUrl}
+                    alt="Hotel UPI QR"
+                    className="w-16 h-16 rounded-xl object-contain border border-stone-200 bg-white shrink-0"
+                  />
+                  <div className="text-xs space-y-1">
+                    <p className="font-bold text-stone-900">Your Uploaded UPI QR</p>
+                    <p className="text-stone-500">
+                      Customers scan this directly at checkout or doorstep for food bills.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
-              <h2 className="text-base font-bold text-stone-900">
-                7-Day Payout History from Admin
-              </h2>
-              {payouts.length === 0 ? (
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-base font-bold text-stone-900">
+                  Delivered Orders Food Bill Log
+                </h2>
+                <span className="text-xs text-stone-500 tabular-nums">
+                  {deliveredOrders.length} orders
+                </span>
+              </div>
+              {deliveredOrders.length === 0 ? (
                 <p className="text-sm text-stone-500">
-                  No 7-day settlements recorded yet. Admin settles food sales every 7 days.
+                  No delivered orders recorded yet. Food bill totals will update live here.
                 </p>
               ) : (
                 <div className="divide-y divide-stone-100">
-                  {payouts.map((p) => (
-                    <div key={p.id} className="py-3 flex items-center justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-bold text-stone-900">{p.periodLabel}</p>
-                        <p className="text-xs text-stone-500">
-                          {p.orderCount} orders · {p.upiOrNote || 'Settled by Admin'}
-                        </p>
-                        <p className="text-[11px] font-medium text-emerald-800 mt-0.5 tabular-nums">
-                          Paid on: {formatDateTime(p.createdAt)}
-                        </p>
+                  {deliveredOrders.map((ord) => {
+                    const foodBucket = getOrderFoodBucket(ord);
+                    const isOnlineFood = foodBucket === 'online_checkout' || foodBucket === 'online_doorstep';
+                    return (
+                      <div key={ord.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-stone-900 truncate">
+                            {ord.customerName}{' '}
+                            <span className="font-mono text-[11px] font-normal text-stone-500">
+                              ({ord.id.slice(-8)})
+                            </span>
+                          </p>
+                          <p className="text-xs text-stone-500">
+                            {formatDateTime(ord.createdAt)} · {formatOrderPaymentLabel(ord)}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-extrabold text-stone-900 tabular-nums">
+                            {formatInr(getNetFoodAmount(ord))}
+                          </p>
+                          <span
+                            className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              isOnlineFood
+                                ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            }`}
+                          >
+                            {isOnlineFood ? 'Online QR (Direct)' : 'Cash (via Rider)'}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="text-sm font-extrabold text-emerald-700 tabular-nums">
-                          {formatInr(p.netPayoutAmount)}
-                        </p>
-                        <p className="text-[11px] font-semibold text-stone-500 flex items-center justify-end gap-1">
-                          <Check className="w-3 h-3 text-emerald-600" /> Paid
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1038,7 +1171,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
           }`}
         >
           <IndianRupee className="w-5 h-5" />
-          <span className="text-[11px] font-semibold mt-0.5">7-Day Pay</span>
+          <span className="text-[11px] font-semibold mt-0.5">Sales</span>
         </button>
       </nav>
     </div>

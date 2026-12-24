@@ -1,0 +1,6 @@
+{
+  "name": "BFD — Bhinmal Food Delivery",
+  "description": "Connected food delivery platform for Bhinmal with Customer App, Vendor App, Delivery Partner App, and Web Admin Panel.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

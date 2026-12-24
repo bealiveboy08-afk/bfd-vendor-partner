@@ -1,8 +1,58 @@
+# Dependencies & Build Outputs
 node_modules/
 build/
 dist/
 coverage/
-.DS_Store
-*.log
-.env*
+.vite/
+.turbo/
+.next/
+
+# Environment Variables & Secrets (NEVER commit these to GitHub)
+.env
+.env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets.*
+*serviceAccount*.json
+*service-account*.json
+*credentials*.json
+
+# Firebase & Vercel Local Files / Debug Logs
+.firebase/
+.vercel/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# Internal Docs, Draft Rules, Tests & Local Caches
+.aistudio/
+.gmp_cache/
+public/assets/aistudio/
+DRAFT_firestore.rules
+firestore.rules.test.ts
+security_spec.md
+walkthrough.md
+
+# Packaged Archives & Mobile Binaries
+*.zip
+*.tar.gz
+*.apk
+*.aab
+*.secret
+*.bak
+*.orig
+*.local
+
+# OS, Editor & Runtime Logs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.swp
+*.swo

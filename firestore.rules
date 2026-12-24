@@ -86,6 +86,13 @@ service cloud.firestore {
       );
     }
 
+    function isSafeUploadedImageOrUrl(url) {
+      return url is string && (
+        isSafeOptionalImageUrl(url) ||
+        (url.size() <= 220000 && url.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
     function isValidLat(val) {
       return val is number && val >= -90 && val <= 90;
     }
@@ -114,7 +121,7 @@ service cloud.firestore {
 
     function isValidVendor(data, vendorId) {
       return data.keys().hasAll(['id', 'name', 'area', 'cuisine', 'prepTimeMins', 'rating', 'isActive', 'isOpen', 'monthlyFee', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'area', 'cuisine', 'prepTimeMins', 'rating', 'imageUrl', 'lat', 'lng', 'isActive', 'isOpen', 'ownerUid', 'monthlyFee', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'area', 'cuisine', 'prepTimeMins', 'rating', 'imageUrl', 'upiQrUrl', 'lat', 'lng', 'isActive', 'isOpen', 'ownerUid', 'monthlyFee', 'createdAt', 'updatedAt']) &&
         data.id == vendorId &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
@@ -122,7 +129,8 @@ service cloud.firestore {
         data.cuisine is string && data.cuisine.size() >= 2 && data.cuisine.size() <= 120 &&
         data.prepTimeMins is number && data.prepTimeMins >= 5 && data.prepTimeMins <= 120 &&
         data.rating is number && data.rating >= 1 && data.rating <= 5 &&
-        (!('imageUrl' in data) || isSafeOptionalImageUrl(data.imageUrl)) &&
+        (!('imageUrl' in data) || isSafeUploadedImageOrUrl(data.imageUrl)) &&
+        (!('upiQrUrl' in data) || isSafeUploadedImageOrUrl(data.upiQrUrl)) &&
         (!('lat' in data) || isValidLat(data.lat)) &&
         (!('lng' in data) || isValidLng(data.lng)) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
@@ -171,13 +179,15 @@ service cloud.firestore {
 
     function isValidDeliveryPartner(data, riderId) {
       return data.keys().hasAll(['id', 'name', 'vehicleType', 'perOrderFee', 'isActive', 'isOnline', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'vehicleType', 'vehicleNumber', 'perOrderFee', 'isActive', 'isOnline', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'vehicleType', 'vehicleNumber', 'perOrderFee', 'photoUrl', 'upiQrUrl', 'isActive', 'isOnline', 'ownerUid', 'createdAt', 'updatedAt']) &&
         data.id == riderId &&
         isValidId(data.id) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         data.vehicleType is string && data.vehicleType.size() >= 2 && data.vehicleType.size() <= 40 &&
         (!('vehicleNumber' in data) || (data.vehicleNumber is string && data.vehicleNumber.size() <= 30)) &&
         data.perOrderFee is number && data.perOrderFee >= 0 && data.perOrderFee <= 500 &&
+        (!('photoUrl' in data) || isSafeUploadedImageOrUrl(data.photoUrl)) &&
+        (!('upiQrUrl' in data) || isSafeUploadedImageOrUrl(data.upiQrUrl)) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
         data.isActive is bool &&
         data.isOnline is bool &&
@@ -248,7 +258,7 @@ service cloud.firestore {
           'riderLat', 'riderLng', 'riderLocationUpdatedAt',
           'items', 'itemsSubtotal',
           'deliveryFee', 'discountAmount', 'promoCode', 'commissionAmount', 'totalAmount', 'paymentMethod', 'paymentStatus',
-          'collectedMode', 'collectedAt',
+          'collectedMode', 'foodPaymentMode', 'deliveryPaymentMode', 'collectedAt',
           'upiRef', 'status', 'cancelReason', 'cancelledBy', 'cancelledAt',
           'vendorSettled', 'riderSettled', 'vendorPayoutId', 'riderPayoutId',
           'createdAt', 'updatedAt'
@@ -279,7 +289,9 @@ service cloud.firestore {
         (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 32)) &&
         data.paymentMethod in ['upi_qr', 'cod'] &&
         data.paymentStatus in ['pending', 'upi_submitted', 'verified', 'cod_pending', 'cod_collected', 'cod_online_collected'] &&
-        (!('collectedMode' in data) || data.collectedMode in ['cash', 'online_admin', 'online_rider']) &&
+        (!('collectedMode' in data) || data.collectedMode in ['cash', 'online_admin', 'online_rider', 'online_direct']) &&
+        (!('foodPaymentMode' in data) || data.foodPaymentMode in ['online_hotel_qr', 'cash_doorstep', 'online_hotel_doorstep']) &&
+        (!('deliveryPaymentMode' in data) || data.deliveryPaymentMode in ['cash_doorstep', 'online_rider_qr']) &&
         (!('collectedAt' in data) || (data.collectedAt is number && data.collectedAt > 0)) &&
         (!('upiRef' in data) || (data.upiRef is string && data.upiRef.size() <= 64)) &&
         data.status in ['placed', 'accepted', 'preparing', 'ready_for_pickup', 'picked_up', 'delivered', 'cancelled'] &&
@@ -572,6 +584,9 @@ service cloud.firestore {
         !('riderLng' in incoming()) &&
         !('riderLocationUpdatedAt' in incoming()) &&
         !('collectedMode' in incoming()) &&
+        !('deliveryPaymentMode' in incoming()) &&
+        (!('foodPaymentMode' in incoming()) ||
+          (incoming().paymentMethod == 'upi_qr' && incoming().foodPaymentMode == 'online_hotel_qr')) &&
         !('collectedAt' in incoming()) &&
         !('cancelReason' in incoming()) &&
         !('cancelledBy' in incoming()) &&
@@ -630,20 +645,39 @@ service cloud.firestore {
                 // Tier 2C-1: Mark order picked up
                 (incoming().status == 'picked_up' &&
                   incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-                // Tier 2C-2: Mark order delivered (recording Cash vs Doorstep Online/UPI)
+                // Tier 2C-2: Mark order delivered (Direct Settlement: Hotel QR vs Rider QR vs Cash)
                 (incoming().status == 'delivered' &&
-                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'collectedAt', 'upiRef', 'updatedAt']) &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'collectedMode', 'foodPaymentMode', 'deliveryPaymentMode', 'collectedAt', 'upiRef', 'updatedAt']) &&
                   (
+                    // Legacy prepaid fallback (keeps older active orders working smoothly)
                     (incoming().paymentStatus == existing().get('paymentStatus', '') &&
-                      !incoming().diff(existing()).affectedKeys().hasAny(['collectedMode', 'collectedAt', 'upiRef'])) ||
+                      !incoming().diff(existing()).affectedKeys().hasAny(['collectedMode', 'foodPaymentMode', 'deliveryPaymentMode', 'collectedAt', 'upiRef'])) ||
+                    // Case A: Food bill paid online to hotel; rider records ONLY delivery fee (Cash or Rider Online QR)
+                    (existing().get('paymentMethod', '') == 'upi_qr' &&
+                      incoming().paymentStatus == existing().get('paymentStatus', '') &&
+                      !incoming().diff(existing()).affectedKeys().hasAny(['foodPaymentMode']) &&
+                      incoming().collectedAt is number && incoming().collectedAt > 0 &&
+                      (
+                        (incoming().deliveryPaymentMode == 'cash_doorstep' &&
+                          incoming().collectedMode == 'cash' &&
+                          !incoming().diff(existing()).affectedKeys().hasAny(['upiRef'])) ||
+                        (incoming().deliveryPaymentMode == 'online_rider_qr' &&
+                          incoming().collectedMode == 'online_rider' &&
+                          (!('upiRef' in incoming()) || (incoming().upiRef is string && incoming().upiRef.size() <= 64)))
+                      )) ||
+                    // Case B: COD at doorstep — Collected via Cash OR Paid via Hotel + Rider Online QRs
                     (existing().get('paymentMethod', '') == 'cod' && (
                       (incoming().paymentStatus == 'cod_collected' &&
                         incoming().collectedMode == 'cash' &&
                         incoming().collectedAt is number && incoming().collectedAt > 0 &&
+                        (!('foodPaymentMode' in incoming()) || incoming().foodPaymentMode == 'cash_doorstep') &&
+                        (!('deliveryPaymentMode' in incoming()) || incoming().deliveryPaymentMode == 'cash_doorstep') &&
                         !incoming().diff(existing()).affectedKeys().hasAny(['upiRef'])) ||
                       (incoming().paymentStatus == 'cod_online_collected' &&
-                        incoming().collectedMode in ['online_admin', 'online_rider'] &&
+                        incoming().collectedMode in ['online_direct', 'online_admin', 'online_rider'] &&
                         incoming().collectedAt is number && incoming().collectedAt > 0 &&
+                        (!('foodPaymentMode' in incoming()) || incoming().foodPaymentMode == 'online_hotel_doorstep') &&
+                        (!('deliveryPaymentMode' in incoming()) || incoming().deliveryPaymentMode == 'online_rider_qr') &&
                         (!('upiRef' in incoming()) || (incoming().upiRef is string && incoming().upiRef.size() <= 64)))
                     ))
                   )) ||
