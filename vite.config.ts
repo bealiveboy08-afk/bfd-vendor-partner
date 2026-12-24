@@ -23,14 +23,7 @@ export default defineConfig(() => {
         },
       },
     ],
-    build: {
-      outDir: 'dist',
-    },
-    resolve: {
-      dedupe: ['react', 'react-dom'],
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
-    },
+    build: { outDir: 'dist' },
+    resolve: { dedupe: ['react', 'react-dom'], alias: { '@': path.resolve(__dirname, '.') } },
   };
 });

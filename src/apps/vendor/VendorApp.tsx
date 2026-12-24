@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronLeft,
   Clock,
+  ImagePlus,
   IndianRupee,
   Lock,
   LogOut,
@@ -13,6 +14,7 @@ import {
   Store,
   Trash2,
   Utensils,
+  X,
 } from 'lucide-react';
 import {
   collection,
@@ -57,7 +59,7 @@ import {
   VendorAccount,
   VendorStore,
 } from '../../shared/types';
-import { isValidImageSrc } from '../../shared/imageUpload';
+import { compressImageFileToDataUrl, isValidImageSrc } from '../../shared/imageUpload';
 import { LegalFooter } from '../../shared/components/LegalModal';
 
 interface VendorAppProps {
@@ -90,6 +92,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
   const [dishPrice, setDishPrice] = useState('');
   const [dishDesc, setDishDesc] = useState('');
   const [dishVeg, setDishVeg] = useState(true);
+  const [dishPhotoUrl, setDishPhotoUrl] = useState('');
+  const [dishPhotoBusy, setDishPhotoBusy] = useState(false);
+  const [updatingPhotoId, setUpdatingPhotoId] = useState<string | null>(null);
   const [savingDish, setSavingDish] = useState(false);
   const [vendorError, setVendorError] = useState('');
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
@@ -307,6 +312,46 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     }
   };
 
+  const handleDishPhotoPick = async (file: File | null | undefined) => {
+    if (!file) return;
+    setDishPhotoBusy(true);
+    setVendorError('');
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 'photo');
+      setDishPhotoUrl(dataUrl);
+    } catch (err) {
+      setVendorError(err instanceof Error ? err.message : 'Photo upload fail hua. Dusri image try karein.');
+    } finally {
+      setDishPhotoBusy(false);
+    }
+  };
+
+  const handleUpdateDishPhoto = async (item: MenuItem, file: File | null | undefined) => {
+    if (!vendor || !file) return;
+    setUpdatingPhotoId(item.id);
+    setVendorError('');
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 'photo');
+      await updateDoc(doc(db, 'vendors', vendor.id, 'menuItems', item.id), {
+        imageUrl: dataUrl,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      if (err instanceof Error && !('code' in err)) {
+        setVendorError(err.message);
+      } else {
+        safeVendorErr(
+          err,
+          OperationType.UPDATE,
+          `vendors/${vendor.id}/menuItems/${item.id}`,
+          'Dish photo update'
+        );
+      }
+    } finally {
+      setUpdatingPhotoId(null);
+    }
+  };
+
   const handleAddDish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vendor) return;
@@ -327,14 +372,11 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       return;
     }
 
-    const safeImg =
-      vendor.imageUrl &&
-      vendor.imageUrl.length <= 300 &&
-      (vendor.imageUrl.startsWith('https://') ||
-        vendor.imageUrl.startsWith('/src/assets/images/') ||
-        vendor.imageUrl.startsWith('/assets/'))
-        ? vendor.imageUrl
-        : GENERATED_IMAGES.paneerTikka;
+    const safeImg = isValidImageSrc(dishPhotoUrl)
+      ? dishPhotoUrl
+      : isValidImageSrc(vendor.imageUrl)
+      ? vendor.imageUrl!
+      : GENERATED_IMAGES.paneerTikka;
 
     setSavingDish(true);
     setVendorError('');
@@ -356,6 +398,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
       setDishName('');
       setDishPrice('');
       setDishDesc('');
+      setDishPhotoUrl('');
       setShowAddDish(false);
     } catch (err) {
       safeVendorErr(err, OperationType.CREATE, `vendors/${vendor.id}/menuItems/${itemId}`, 'Add dish');
@@ -889,6 +932,52 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                     className="w-full min-h-[42px] px-3 rounded-xl border border-stone-200 text-sm"
                   />
                 </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3 p-3 rounded-xl bg-stone-50 border border-dashed border-stone-300">
+                  {isValidImageSrc(dishPhotoUrl) ? (
+                    <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-stone-200 bg-white shrink-0">
+                      <img
+                        src={dishPhotoUrl}
+                        alt="Dish preview"
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setDishPhotoUrl('')}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white flex items-center justify-center"
+                        aria-label="Remove dish photo"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl bg-white border border-stone-200 flex items-center justify-center text-stone-400 shrink-0">
+                      <ImagePlus className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-[180px]">
+                    <p className="text-xs font-bold text-stone-800">
+                      Dish Photo (Optional)
+                    </p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">
+                      JPG / PNG / WebP image upload karein (auto compress ho jayegi).
+                    </p>
+                  </div>
+                  <label className="min-h-[40px] px-4 rounded-xl bg-white border border-stone-300 hover:bg-stone-100 text-stone-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <ImagePlus className="w-4 h-4 text-[#E85D04]" />
+                    <span>{dishPhotoBusy ? 'Uploading...' : dishPhotoUrl ? 'Change Photo' : 'Upload Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/*"
+                      className="hidden"
+                      disabled={dishPhotoBusy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void handleDishPhotoPick(file);
+                      }}
+                    />
+                  </label>
+                </div>
               </form>
             )}
 
@@ -901,31 +990,62 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                 menuItems.map((item) => (
                   <div
                     key={item.id}
-                    className="p-4 flex items-center justify-between gap-4"
+                    className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
-                            item.isVeg ? 'border-emerald-600' : 'border-red-600'
-                          }`}
-                        >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <img
+                        src={
+                          isValidImageSrc(item.imageUrl)
+                            ? item.imageUrl
+                            : isValidImageSrc(vendor?.imageUrl)
+                            ? vendor?.imageUrl
+                            : GENERATED_IMAGES.paneerTikka
+                        }
+                        alt={item.name}
+                        className="w-12 h-12 rounded-xl object-cover border border-stone-200 bg-stone-100 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              item.isVeg ? 'bg-emerald-600' : 'bg-red-600'
+                            className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                              item.isVeg ? 'border-emerald-600' : 'border-red-600'
                             }`}
-                          />
-                        </span>
-                        <p className="font-bold text-sm text-stone-900 truncate">
-                          {item.name}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                item.isVeg ? 'bg-emerald-600' : 'bg-red-600'
+                              }`}
+                            />
+                          </span>
+                          <p className="font-bold text-sm text-stone-900 truncate">
+                            {item.name}
+                          </p>
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-500 tabular-nums">
+                          {item.category} · {formatInr(item.price)}
                         </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-stone-500 tabular-nums">
-                        {item.category} · {formatInr(item.price)}
-                      </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <label
+                        className="min-h-[40px] px-3 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        title="Change dish photo"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-[#E85D04]" />
+                        <span>{updatingPhotoId === item.id ? '...' : 'Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/*"
+                          className="hidden"
+                          disabled={updatingPhotoId === item.id}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            void handleUpdateDishPhoto(item, file);
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => handleToggleItemAvailability(item)}

@@ -76,7 +76,7 @@
         "price": { "type": "number" },
         "isVeg": { "type": "boolean" },
         "isAvailable": { "type": "boolean" },
-        "imageUrl": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "maxLength": 220000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -172,7 +172,7 @@ service cloud.firestore {
         data.price is number && data.price > 0 && data.price <= 25000 &&
         data.isVeg is bool &&
         data.isAvailable is bool &&
-        (!('imageUrl' in data) || isSafeOptionalImageUrl(data.imageUrl)) &&
+        (!('imageUrl' in data) || isSafeUploadedImageOrUrl(data.imageUrl)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
