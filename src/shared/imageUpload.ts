@@ -1,6 +1,12 @@
 const MAX_INPUT_BYTES = 12 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
 const MAX_DATA_URL_LENGTH = 195_000;
+const MAX_CLOUD_URL_LENGTH = 300;
+const CLOUDINARY_TIMEOUT_MS = 15_000;
+
+export const CLOUDINARY_CLOUD_NAME = 'jj9rvbng';
+export const CLOUDINARY_UPLOAD_PRESET = 'rbssgio2';
+const CLOUDINARY_UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
 
 export function isValidImageSrc(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
@@ -28,10 +34,21 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   });
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header?.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64$/);
+  const mime = mimeMatch?.[1] || 'image/jpeg';
+  const binary = atob(base64 || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 /**
  * Compresses a local image file into a Firestore-safe base64 JPEG/WebP data URL (< 195 KB)
- * so hotel photos, rider face photos, and UPI QR codes load cleanly across all 4 portals
- * without relying on external links or extra Storage CORS setup.
+ * used both to keep uploads tiny/fast on Cloudinary and as an automatic offline fallback.
  */
 export async function compressImageFileToDataUrl(
   file: File,
@@ -91,3 +108,56 @@ export async function compressImageFileToDataUrl(
 
   throw new Error('Image is still too detailed after compression. Please pick a smaller image.');
 }
+
+/**
+ * Compresses the image locally and uploads it to Cloudinary (unsigned preset, no secret).
+ * Returns the short HTTPS Cloudinary URL so Firestore stays tiny & fast.
+ * Falls back cleanly to the compressed Base64 data URL if Cloudinary is unreachable.
+ */
+export async function uploadImageToCloudinary(
+  file: File,
+  mode: 'photo' | 'qr' = 'photo',
+  folder = 'bfd/uploads'
+): Promise<string> {
+  const compressedDataUrl = await compressImageFileToDataUrl(file, mode);
+  const safeFolder = folder.replace(/[^a-zA-Z0-9/_-]/g, '').slice(0, 60) || 'bfd/uploads';
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), CLOUDINARY_TIMEOUT_MS);
+
+  try {
+    const blob = dataUrlToBlob(compressedDataUrl);
+    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const formData = new FormData();
+    formData.append('file', blob, `${mode}.${ext}`);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('folder', safeFolder);
+
+    const res = await fetch(CLOUDINARY_UPLOAD_URL, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`Cloudinary upload failed (${res.status})`);
+    }
+
+    const payload = (await res.json()) as { secure_url?: unknown };
+    const secureUrl = typeof payload.secure_url === 'string' ? payload.secure_url.trim() : '';
+    if (
+      secureUrl.startsWith(`https://res.cloudinary.com/${CLOUDINARY_CLOUD_NAME}/`) &&
+      secureUrl.length <= MAX_CLOUD_URL_LENGTH
+    ) {
+      return secureUrl;
+    }
+
+    throw new Error('Unexpected Cloudinary image URL.');
+  } catch (err) {
+    console.warn('Cloudinary upload fallback to compressed image:', err);
+    return compressedDataUrl;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bfdBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F97316" />
+      <stop offset="55%" stop-color="#E85D04" />
+      <stop offset="100%" stop-color="#C2410C" />
+    </linearGradient>
+    <linearGradient id="cream" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FFF7ED" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bfdBg)" />
+  <circle cx="256" cy="196" r="108" fill="#FFFFFF" fill-opacity="0.12" />
+  <!-- Cloche / Food dome -->
+  <circle cx="256" cy="136" r="18" fill="url(#cream)" />
+  <path d="M148 240 C148 178 196 144 256 144 C316 144 364 178 364 240 Z" fill="url(#cream)" />
+  <rect x="130" y="248" width="252" height="22" rx="11" fill="url(#cream)" />
+  <!-- Subtle steam arcs -->
+  <path d="M214 196 Q226 176 244 176" stroke="#E85D04" stroke-width="10" stroke-linecap="round" fill="none" opacity="0.22" />
+  <!-- Brand wordmark -->
+  <text x="256" y="382" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, Helvetica, sans-serif" font-weight="800" font-size="112" letter-spacing="6" fill="#FFFFFF">BFD</text>
+  <text x="256" y="424" text-anchor="middle" font-family="Plus Jakarta Sans, Arial, Helvetica, sans-serif" font-weight="700" font-size="30" letter-spacing="8" fill="#FFEDD5">BHINMAL</text>
+</svg>

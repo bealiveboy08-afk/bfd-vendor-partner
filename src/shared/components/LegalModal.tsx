@@ -96,7 +96,7 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
               <section className="space-y-1.5">
                 <h3 className="font-bold text-stone-900">2. Information We Collect</h3>
                 <ul className="list-disc pl-5 space-y-1">
-                  <li><strong>Account &amp; Contact Data:</strong> Full name, 10-digit Indian mobile number (verified via 6-digit OTP), and Bhinmal delivery locality/address landmark.</li>
+                  <li><strong>Account &amp; Contact Data:</strong> Full name, 10-digit Indian mobile number (with password-protected account sign-in or Google Sign-In), and Bhinmal delivery locality/address landmark.</li>
                   <li><strong>Location (GPS) Data:</strong> Customer GPS coordinates are checked to confirm service availability within Bhinmal ({BHINMAL_MAX_RADIUS_KM} km radius) and assist accurate delivery drop-off. Delivery partner live GPS is shared <strong>only while an assigned order is active</strong> and stops automatically when delivered or cancelled.</li>
                   <li><strong>Order &amp; Direct Payment Metadata:</strong> Ordered items, food bill total, promo code used, delivery fee, payment method (Online Hotel UPI QR, Rider UPI QR, or Cash on Delivery), and optional UPI reference/UTR number. <strong>BFD (Omains) never holds order funds and never collects or stores your card numbers, bank passwords, or UPI MPIN.</strong></li>
                   <li><strong>Partner &amp; Staff Data:</strong> Hotel/cafe business details, shop photo, menu items, uploaded payment UPI QR code, rider profile photo, vehicle info, and direct order/earnings records.</li>
@@ -121,7 +121,7 @@ export function LegalModal({ openTab, onClose, onSwitchTab }: LegalModalProps) {
                 <ul className="list-disc pl-5 space-y-1">
                   <li><strong>Partner Hotel / Cafe:</strong> Sees ordered items, area, food bill amount, and order status needed to prepare food.</li>
                   <li><strong>Assigned Delivery Partner:</strong> Sees customer name, mobile number, delivery address/live location pin, and payable delivery fee/bill status while delivering that active order.</li>
-                  <li><strong>Service Providers:</strong> Google Firebase (authentication &amp; secure database), Google Maps Platform (route/live tracking), and configured SMS OTP gateway (OTP delivery only).</li>
+                  <li><strong>Service Providers:</strong> Google Firebase (authentication &amp; secure database), Google Maps Platform (route/live tracking), and Cloudinary (encrypted CDN hosting for uploaded dish, hotel, rider, and QR images).</li>
                   <li><strong>Legal Compliance:</strong> Only if required by applicable Indian law, food safety authorities (FSSAI), or lawful government/court order.</li>
                 </ul>
               </section>
@@ -247,6 +247,13 @@ export function LegalFooter({ className = '' }: { className?: string }) {
         >
           Terms &amp; Conditions
         </button>
+        <span aria-hidden="true">·</span>
+        <a
+          href="/delete-account"
+          className="underline hover:text-stone-900 font-medium"
+        >
+          Delete Account
+        </a>
       </div>
       <p className={`mt-1 text-[11px] font-medium text-stone-500 ${className.includes('justify-start') ? 'text-left' : 'text-center'}`}>
         FSSAI Reg. No.: <span className="font-mono font-semibold text-stone-700">{FSSAI_REG_NO}</span>

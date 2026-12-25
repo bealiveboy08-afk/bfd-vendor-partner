@@ -59,7 +59,7 @@ import {
   VendorAccount,
   VendorStore,
 } from '../../shared/types';
-import { compressImageFileToDataUrl, isValidImageSrc } from '../../shared/imageUpload';
+import { isValidImageSrc, uploadImageToCloudinary } from '../../shared/imageUpload';
 import { LegalFooter } from '../../shared/components/LegalModal';
 
 interface VendorAppProps {
@@ -317,8 +317,8 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     setDishPhotoBusy(true);
     setVendorError('');
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 'photo');
-      setDishPhotoUrl(dataUrl);
+      const uploadedUrl = await uploadImageToCloudinary(file, 'photo', 'bfd/dishes');
+      setDishPhotoUrl(uploadedUrl);
     } catch (err) {
       setVendorError(err instanceof Error ? err.message : 'Photo upload fail hua. Dusri image try karein.');
     } finally {
@@ -331,9 +331,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
     setUpdatingPhotoId(item.id);
     setVendorError('');
     try {
-      const dataUrl = await compressImageFileToDataUrl(file, 'photo');
+      const uploadedUrl = await uploadImageToCloudinary(file, 'photo', 'bfd/dishes');
       await updateDoc(doc(db, 'vendors', vendor.id, 'menuItems', item.id), {
-        imageUrl: dataUrl,
+        imageUrl: uploadedUrl,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {

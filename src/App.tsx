@@ -3,6 +3,7 @@ import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth } from './shared/firebase';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { MapsQuotaBanner } from './shared/components/MapsQuotaBanner';
+import { OfflineIndicator } from './shared/components/PWAInstallButton';
 import { VendorApp } from './apps/vendor/VendorApp';
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <MapsQuotaBanner />
+      <OfflineIndicator />
       <VendorApp firebaseUser={firebaseUser} authReady={authReady} />
     </ErrorBoundary>
   );
