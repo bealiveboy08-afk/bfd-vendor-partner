@@ -20,7 +20,11 @@
       "destination": "/delete-account/index.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/assetlinks.json"
+    },
+    {
+      "source": "/((?!assets/|privacy|delete-account|\\.well-known|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],
@@ -43,11 +47,28 @@
       ]
     },
     {
-      "source": "/sw.js",
+      "source": "/.well-known/assetlinks.json",
       "headers": [
         {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
           "key": "Cache-Control",
-          "value": "no-cache"
+          "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     }

@@ -990,9 +990,9 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                 menuItems.map((item) => (
                   <div
                     key={item.id}
-                    className="p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4"
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1 w-full">
                       <img
                         src={
                           isValidImageSrc(item.imageUrl)
@@ -1002,12 +1002,12 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                             : GENERATED_IMAGES.paneerTikka
                         }
                         alt={item.name}
-                        className="w-12 h-12 rounded-xl object-cover border border-stone-200 bg-stone-100 shrink-0"
+                        className="w-16 h-16 sm:w-14 sm:h-14 rounded-xl object-cover border border-stone-200 bg-stone-100 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-start gap-2">
                           <span
-                            className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                            className={`mt-1 w-3.5 h-3.5 rounded-sm border flex items-center justify-center shrink-0 ${
                               item.isVeg ? 'border-emerald-600' : 'border-red-600'
                             }`}
                           >
@@ -1017,23 +1017,28 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                               }`}
                             />
                           </span>
-                          <p className="font-bold text-sm text-stone-900 truncate">
+                          <p className="font-bold text-sm sm:text-base text-stone-900 leading-snug break-words">
                             {item.name}
                           </p>
                         </div>
-                        <p className="mt-0.5 text-xs text-stone-500 tabular-nums">
-                          {item.category} · {formatInr(item.price)}
+                        <p className="mt-1 text-xs font-medium text-stone-600 tabular-nums">
+                          {item.category} · <span className="font-bold text-stone-900">{formatInr(item.price)}</span>
                         </p>
+                        {item.description && (
+                          <p className="mt-0.5 text-[11px] text-stone-500 line-clamp-1">
+                            {item.description}
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-stone-100">
                       <label
-                        className="min-h-[40px] px-3 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        className="min-h-[40px] px-3 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                         title="Change dish photo"
                       >
                         <ImagePlus className="w-3.5 h-3.5 text-[#E85D04]" />
-                        <span>{updatingPhotoId === item.id ? '...' : 'Photo'}</span>
+                        <span>{updatingPhotoId === item.id ? 'Saving...' : 'Photo'}</span>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp,image/*"
@@ -1049,10 +1054,10 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                       <button
                         type="button"
                         onClick={() => handleToggleItemAvailability(item)}
-                        className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition-colors ${
+                        className={`flex-1 sm:flex-initial min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                           item.isAvailable
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-red-100 text-red-700 border border-red-200'
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'bg-red-100 text-red-700 border border-red-200 hover:bg-red-200'
                         }`}
                       >
                         {item.isAvailable ? 'ON (In Stock)' : 'OFF (Out)'}
@@ -1060,7 +1065,7 @@ export function VendorApp({ firebaseUser, authReady, onBackToHub }: VendorAppPro
                       <button
                         type="button"
                         onClick={() => handleDeleteDish(item.id)}
-                        className="min-h-[40px] min-w-[40px] rounded-xl border border-stone-200 flex items-center justify-center text-stone-500 hover:text-red-600"
+                        className="min-h-[40px] min-w-[40px] rounded-xl border border-stone-200 flex items-center justify-center text-stone-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 shrink-0"
                         aria-label={`Delete ${item.name}`}
                       >
                         <Trash2 className="w-4 h-4" />
